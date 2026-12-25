@@ -87,9 +87,17 @@ class AuditPipeline:
         issues = validate_invoice(inv)
         if qr:
             issues += cross_check(inv, qr)
+        ours = self.store.get_setting("company_gstin").strip().upper()
+        if ours and inv.buyer_gstin and inv.buyer_gstin.strip().upper() != ours:
+            issues.append(Issue(code="NOT_ADDRESSED_TO_US", severity=Severity.WARNING, field="buyer_gstin",
+                                message=f"Buyer GSTIN {inv.buyer_gstin} is not your company GSTIN {ours}: "
+                                        "input tax credit cannot be claimed on someone else's invoice"))
         ref = InvoiceRef(str(exclude_id or "new"), inv.vendor_gstin, inv.vendor_name, inv.invoice_number,
                          inv.invoice_date, inv.grand_total, ocr_text)
-        dups = [d for d in find_duplicates(ref, self.store.refs()) if d.other_id != str(exclude_id)]
+        # A duplicate is the later copy: when re-checking a stored invoice, compare it only with earlier uploads,
+        # so the original does not get flagged once its copy arrives.
+        earlier = [r for r in self.store.refs() if exclude_id is None or int(r.id) < exclude_id]
+        dups = find_duplicates(ref, earlier)
         for d in dups:
             sev = Severity.ERROR if d.kind == "duplicate" else Severity.WARNING
             issues.append(Issue(code="DUPLICATE" if d.kind == "duplicate" else "POSSIBLE_DUPLICATE", severity=sev,
@@ -131,6 +139,7 @@ class AuditPipeline:
             result = self.analyze_pages(pages, file_name or Path(path).name, ocr_s)
             if save:
                 result.invoice_id = self.store.add(result.file_name, result.invoice, result.summary(), result.ocr_text)
+                self.store.save_document(result.invoice_id, result.file_name, Path(path).read_bytes())
         return result
 
     def save_corrections(self, invoice_id: int, inv: Invoice, status: str | None = None) -> dict:

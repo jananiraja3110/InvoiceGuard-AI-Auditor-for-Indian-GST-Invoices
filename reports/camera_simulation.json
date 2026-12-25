@@ -1,0 +1,187 @@
+{
+  "01_clean_invoice.png": {
+    "reference_page_px": [
+      1240,
+      1754
+    ],
+    "reference_issues": [],
+    "480p": {
+      "fields_same_as_full_size": "2/8",
+      "differs": [
+        "vendor_gstin",
+        "buyer_gstin",
+        "invoice_date",
+        "taxable_value",
+        "igst",
+        "grand_total"
+      ],
+      "issues": [
+        "INVALID_GSTIN",
+        "INVALID_GSTIN",
+        "MISSING_FIELD",
+        "TOTAL_MISMATCH"
+      ],
+      "review_fields": 7,
+      "page_height_px": 456
+    },
+    "720p": {
+      "fields_same_as_full_size": "8/8",
+      "differs": [],
+      "issues": [],
+      "review_fields": 1,
+      "page_height_px": 684
+    },
+    "1080p": {
+      "fields_same_as_full_size": "8/8",
+      "differs": [],
+      "issues": [],
+      "review_fields": 0,
+      "page_height_px": 1026
+    }
+  },
+  "02_phone_photo_with_qr.jpg": {
+    "reference_page_px": [
+      1240,
+      1754
+    ],
+    "reference_issues": [],
+    "480p": {
+      "fields_same_as_full_size": "0/8",
+      "differs": [
+        "vendor_name",
+        "vendor_gstin",
+        "buyer_gstin",
+        "invoice_number",
+        "invoice_date",
+        "taxable_value",
+        "igst",
+        "grand_total"
+      ],
+      "issues": [
+        "MISSING_FIELD",
+        "MISSING_FIELD",
+        "TAXABLE_MISMATCH",
+        "TOTAL_MISMATCH"
+      ],
+      "review_fields": 7,
+      "page_height_px": 456
+    },
+    "720p": {
+      "fields_same_as_full_size": "6/8",
+      "differs": [
+        "buyer_gstin",
+        "invoice_number"
+      ],
+      "issues": [
+        "INVALID_GSTIN",
+        "MISSING_FIELD"
+      ],
+      "review_fields": 6,
+      "page_height_px": 684
+    },
+    "1080p": {
+      "fields_same_as_full_size": "8/8",
+      "differs": [],
+      "issues": [],
+      "review_fields": 0,
+      "page_height_px": 1026
+    }
+  },
+  "03_wrong_total.jpg": {
+    "reference_page_px": [
+      1240,
+      1754
+    ],
+    "reference_issues": [
+      "TOTAL_MISMATCH",
+      "QR_MISMATCH"
+    ],
+    "480p": {
+      "fields_same_as_full_size": "1/8",
+      "differs": [
+        "vendor_gstin",
+        "buyer_gstin",
+        "invoice_number",
+        "invoice_date",
+        "taxable_value",
+        "igst",
+        "grand_total"
+      ],
+      "issues": [
+        "MISSING_FIELD",
+        "TOTAL_MISMATCH"
+      ],
+      "review_fields": 6,
+      "page_height_px": 456
+    },
+    "720p": {
+      "fields_same_as_full_size": "6/8",
+      "differs": [
+        "buyer_gstin",
+        "igst"
+      ],
+      "issues": [
+        "OCR_REPAIRED",
+        "CGST_SGST_UNEQUAL",
+        "TOTAL_MISMATCH"
+      ],
+      "review_fields": 6,
+      "page_height_px": 684
+    },
+    "1080p": {
+      "fields_same_as_full_size": "8/8",
+      "differs": [],
+      "issues": [
+        "TOTAL_MISMATCH",
+        "QR_MISMATCH"
+      ],
+      "review_fields": 3,
+      "page_height_px": 1026
+    }
+  },
+  "05_unseen_layout.jpg": {
+    "reference_page_px": [
+      1240,
+      1754
+    ],
+    "reference_issues": [
+      "MISSING_FIELD"
+    ],
+    "480p": {
+      "fields_same_as_full_size": "3/7",
+      "differs": [
+        "buyer_gstin",
+        "invoice_number",
+        "igst",
+        "grand_total"
+      ],
+      "issues": [
+        "INVALID_GSTIN",
+        "MISSING_FIELD",
+        "LINE_MISMATCH",
+        "TAXABLE_MISMATCH",
+        "TOTAL_MISMATCH"
+      ],
+      "review_fields": 8,
+      "page_height_px": 456
+    },
+    "720p": {
+      "fields_same_as_full_size": "7/7",
+      "differs": [],
+      "issues": [
+        "MISSING_FIELD"
+      ],
+      "review_fields": 2,
+      "page_height_px": 684
+    },
+    "1080p": {
+      "fields_same_as_full_size": "7/7",
+      "differs": [],
+      "issues": [
+        "MISSING_FIELD"
+      ],
+      "review_fields": 1,
+      "page_height_px": 1026
+    }
+  }
+}

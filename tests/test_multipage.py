@@ -60,8 +60,11 @@ def test_pipeline_reads_every_page(tmp_path, monkeypatch):
     p = pl.AuditPipeline(db_path=tmp_path / "t.db", use_model=False)
     per_page = iter([page1(), page2()])
     monkeypatch.setattr(p, "extract", lambda page: next(per_page))
-    res = p.process_file(tmp_path / "two_pages.pdf")
+    pdf = tmp_path / "two_pages.pdf"
+    pdf.write_bytes(b"%PDF-1.4 placeholder")  # load_document is faked above; the file is only kept as the original
+    res = p.process_file(pdf)
     assert res.page_count == 2
+    assert p.store.get_document(res.invoice_id) == ("two_pages.pdf", b"%PDF-1.4 placeholder")
     assert len(res.invoice.line_items) == 3 and res.invoice.grand_total == Decimal(354)
     assert "MULTI_PAGE" not in {i.code for i in res.issues}
     assert "TOTAL_MISMATCH" not in {i.code for i in res.issues}  # 300 + 54 = 354 across pages

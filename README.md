@@ -43,7 +43,7 @@ The first design (one threshold on label probability) sent 100% of invoices to r
 
 **Speed:** OCR 3.6 s per page (CPU); LayoutLMv3 0.14 s per page (RTX 3050 laptop GPU).
 
-**Tests:** 108 automatic tests pass (`pytest`); the live smoke test (`scripts/smoke_test.py`) starts the API and the UI, uploads the six samples and checks every expected finding.
+**Tests:** 128 automatic tests pass (`pytest`); the live smoke test (`scripts/smoke_test.py`) starts the API and the UI, uploads the six samples and checks every expected finding.
 
 ## How it works
 
@@ -69,7 +69,7 @@ PDF / photo
                                    │
                                    ▼
    review routing: low-confidence fields, missing fields and failed checks are flagged
-   FastAPI service · Streamlit review UI · SQLite store · CSV/Excel export
+   FastAPI service · Streamlit app (scan, review, payments, GST) · SQLite store · CSV/Excel export
 ```
 
 | Part | Method | Where |
@@ -107,15 +107,16 @@ python scripts/build_dataset.py --workers 4 --splits train_extra test_unseen2_cl
 python scripts/train_layoutlm.py --train-splits train train_extra --reports reports/v2_training   # -> models/layoutlmv3-invoice/
 python scripts/evaluate.py --training-log reports/v2_training/training_log.json                  # -> reports/results.md, .json
 python scripts/smoke_test.py                         # live API + UI test -> reports/smoke_test.json
+python scripts/camera_simulation.py                  # webcam-sized pictures vs full-size files -> reports/camera_simulation.json
 python scripts/make_ai_sees.py && python scripts/make_report.py   # -> docs/project_report.html
 python scripts/make_samples.py                       # demo files -> samples/
 ```
 
-Run the service and the review UI:
+Run the service and the app:
 
 ```bash
 uvicorn invoiceguard.api.main:app --port 8000        # API docs at http://localhost:8000/docs
-streamlit run src/invoiceguard/ui/app.py             # review UI at http://localhost:8501
+streamlit run src/invoiceguard/ui/app.py             # the app at http://localhost:8501 (run from the project folder)
 ```
 
 Without a trained model in `models/layoutlmv3-invoice/`, both fall back to the rules extractor (`/health` shows which one is loaded).
@@ -125,6 +126,23 @@ Try it with the files in `samples/`:
 ```bash
 curl -F "file=@samples/03_wrong_total.jpg" http://localhost:8000/extract
 ```
+
+## The app
+
+| Page | What it does |
+|---|---|
+| Dashboard | Invoices waiting for review, unpaid, overdue, due in 7 days, paid this month; unpaid by supplier and ageing charts |
+| Scan invoice | Upload PDFs/photos (several at once) or take a photo with the camera; findings and the review form for each |
+| Review queue | Pending invoices oldest first, with the original next to the editable fields; approve, save or reject; rejected ones can be moved back |
+| All invoices | Search and filter by status and payment, open and download the original, export approved invoices to Excel/CSV, delete with confirmation |
+| Payments | Owed per supplier, unpaid invoices by due date, record a payment (date, mode, UTR/cheque reference) for one invoice or all of a supplier's, change due dates, payment history with undo, CSV downloads |
+| Suppliers | Spend, invoices, problems and duplicates per supplier; unit prices charged over time |
+| GST summary | Taxable value, CGST, SGST, IGST per invoice month for approved invoices, to match with GSTR-2B |
+| Settings | Company name and GSTIN (invoices billed to another GSTIN get `NOT_ADDRESSED_TO_US`), payment terms that set due dates, review thresholds, database backup |
+
+Only approved invoices count as payable. Pending invoices are shown as "waiting for review" and rejected ones are never counted. Approving an invoice that still has an error (wrong total, duplicate, invalid GSTIN, ...) needs an explicit "Approve anyway" tick, and an approved invoice can be moved back to review (this clears its payment). Due dates are the invoice date plus the payment terms (30 days by default); they follow a corrected invoice date and can be changed per invoice.
+
+**Camera.** Browsers allow the camera only on `localhost` or over HTTPS; on a phone the upload button also offers the camera. The app asks for 1080p and warns when a picture is smaller. In a simulated test (`scripts/camera_simulation.py`: 4 sample invoices placed in webcam-sized frames), 1080p pictures gave the same values as the full-size files for 31 of 31 fields, 720p for 27 of 31 and 480p for 6 of 31 (`reports/camera_simulation.json`). Real webcams also blur and catch glare, so with a small laptop camera a phone photo is the better choice.
 
 ## API
 
@@ -136,10 +154,18 @@ curl -F "file=@samples/03_wrong_total.jpg" http://localhost:8000/extract
 | GET | `/invoices/{id}` | One invoice with its audit result |
 | PUT | `/invoices/{id}` | Save reviewer corrections. Every check runs again |
 | POST | `/invoices/{id}/approve` · `/reject` | Set the review status |
+| GET | `/invoices/{id}/document` | The original uploaded file |
+| DELETE | `/invoices/{id}` | Delete an invoice and its file |
+| POST | `/invoices/{id}/pay` | Record payment of an approved invoice: `paid_on`, `mode` (NEFT, RTGS, IMPS, UPI, Cheque, Cash, Other), `reference` |
+| POST | `/invoices/{id}/unpay` | Undo a recorded payment |
+| PUT | `/invoices/{id}/due-date` | Change the due date |
+| GET | `/payables?today=` | Owed per supplier, overdue, ageing and headline totals |
+| GET | `/gst-summary` | Input tax on approved invoices by month |
+| GET · PUT | `/settings` | Company name and GSTIN, payment terms |
 | GET | `/export.csv` · `/export.xlsx` | Approved invoices, one row per line item |
 | POST | `/validate` | Validate invoice JSON without storing it |
 
-Issue codes: `INVALID_GSTIN`, `OCR_REPAIRED`, `MISSING_FIELD`, `LINE_MISMATCH`, `TAXABLE_MISMATCH`, `GST_TYPE_CONFLICT`, `CGST_SGST_UNEQUAL`, `WRONG_GST_TYPE`, `TOTAL_MISMATCH`, `QR_MISMATCH`, `DUPLICATE`, `POSSIBLE_DUPLICATE`, `PRICE_ANOMALY`, `PAGES_DISAGREE`.
+Issue codes: `INVALID_GSTIN`, `OCR_REPAIRED`, `MISSING_FIELD`, `LINE_MISMATCH`, `TAXABLE_MISMATCH`, `GST_TYPE_CONFLICT`, `CGST_SGST_UNEQUAL`, `WRONG_GST_TYPE`, `TOTAL_MISMATCH`, `QR_MISMATCH`, `DUPLICATE`, `POSSIBLE_DUPLICATE`, `PRICE_ANOMALY`, `PAGES_DISAGREE`, `NOT_ADDRESSED_TO_US`.
 
 ## Docker
 
@@ -171,9 +197,12 @@ src/invoiceguard/
   validation/         GSTIN checksum, totals and GST rules, e-invoice QR decode + cross-check
   detection/          duplicate detection, price-anomaly detection
   pipeline.py         one invoice end to end: OCR -> extract -> checks -> review fields -> store
-  storage.py          SQLite store, CSV/Excel export
+  storage.py          SQLite store (invoices, original files, payments, settings), CSV/Excel export
+  payables.py         owed per supplier, overdue ageing, monthly GST summary
   api/main.py         FastAPI service
-  ui/app.py           Streamlit review UI
+  ui/app.py           Streamlit app entry point and navigation
+  ui/app_pages/       dashboard, scan, review, invoices, payments, suppliers, gst, settings
+  ui/common.py        shared pieces: cached pipeline, ₹ formatting, review form, payment dialogs
   synth/              synthetic invoice generator (layouts, degradation, QR, seeded errors)
 scripts/              generate_data, generate_extra, build_dataset, train_layoutlm, evaluate, smoke_test, make_report, make_samples
 tests/                pytest suite
@@ -187,6 +216,7 @@ samples/              demo invoices (synthetic)
 - **Synthetic data only.** No real invoices were available, so every number above comes from generated data. Real invoices have more layouts, stamps, handwriting, folds and multiple pages, so expect lower accuracy on them. `data/real_test/` is there for a real held-out set.
 - **One held-out layout.** It tests generalisation to new wording and arrangement, but not to the full variety of real invoices.
 - **Multi-page PDFs are read as one invoice** (up to 10 pages): header from the first page, line items from all pages, totals from the last page. If pages show different invoice numbers or supplier GSTINs, a `PAGES_DISAGREE` warning says the file may hold several invoices; splitting such files is not done.
+- **Payments are recorded by hand.** The app does not connect to a bank, read bank details from invoices or handle part payments. There is no login: run it on a trusted computer or network.
 - **QR signature not checked.** The e-invoice QR is decoded and compared field by field. Its signature is not verified against the NIC public key.
 - **Licence.** The LayoutLMv3 weights are licensed CC BY-NC-SA 4.0. That is fine for a portfolio or for research, but not for commercial use. A commercial version would need a differently licensed model, such as LiLT or a Donut-style model trained from scratch.
 

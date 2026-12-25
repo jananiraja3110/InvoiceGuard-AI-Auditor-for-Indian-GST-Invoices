@@ -1,7 +1,7 @@
 # InvoiceGuard: project review
 
 Status on 25 Dec 2026: complete. Model v2 is trained and in use, both models were evaluated on the same test data,
-108 tests pass, lint is clean, and the live smoke test (API + review UI + six sample files) passes.
+128 tests pass, lint is clean, and the live smoke test (API + app + six sample files) passes.
 A plain-language report with images of every layout is in [project_report.html](project_report.html).
 
 ## What was built

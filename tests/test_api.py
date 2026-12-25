@@ -68,3 +68,38 @@ def test_rejects_unsupported_file(client):
 
 def test_unknown_invoice_404(client):
     assert client.get("/invoices/999").status_code == 404
+
+
+def test_payables_flow(client, invoice_png):
+    path, gen = invoice_png
+    with open(path, "rb") as f:
+        inv_id = client.post("/extract", files={"file": ("invoice.png", f, "image/png")}).json()["invoice_id"]
+    doc = client.get(f"/invoices/{inv_id}/document")
+    assert doc.status_code == 200 and doc.content == path.read_bytes() and doc.headers["content-type"] == "image/png"
+
+    # pending: not payable yet, shown as awaiting review
+    assert client.post(f"/invoices/{inv_id}/pay", json={"paid_on": "2026-08-01"}).status_code == 409
+    p = client.get("/payables", params={"today": "2026-08-15"}).json()
+    assert p["totals"]["unpaid_total"] == "0" and p["suppliers"][0]["awaiting_review_count"] == 1
+
+    client.post(f"/invoices/{inv_id}/approve")
+    p = client.get("/payables", params={"today": "2026-08-15"}).json()  # due 2026-08-09 with 30-day terms
+    assert p["totals"]["unpaid_total"] == str(gen.total) and p["totals"]["overdue_count"] == 1
+    assert p["suppliers"][0]["invoices"][0]["days_overdue"] == 6
+    assert p["aging"]["1-30 days overdue"] == str(gen.total)
+
+    r = client.put(f"/invoices/{inv_id}/due-date", json={"due_date": "2026-09-01"})
+    assert r.json()["due_date"] == "2026-09-01"
+    assert client.post(f"/invoices/{inv_id}/pay", json={"paid_on": "2026-08-20", "mode": "Bitcoin"}).status_code == 422
+    r = client.post(f"/invoices/{inv_id}/pay", json={"paid_on": "2026-08-20", "mode": "NEFT", "reference": "UTR123"})
+    assert r.status_code == 200 and r.json()["payment_status"] == "paid" and r.json()["payment_ref"] == "UTR123"
+    assert client.get("/payables", params={"today": "2026-08-25"}).json()["totals"]["unpaid_total"] == "0"
+    assert client.post(f"/invoices/{inv_id}/unpay").json()["payment_status"] == "unpaid"
+
+    g = client.get("/gst-summary").json()
+    assert g[0]["month"] == "2026-07" and g[0]["grand_total"] == str(gen.total)
+
+    assert client.put("/settings", json={"payment_terms_days": "abc"}).status_code == 422
+    assert client.put("/settings", json={"company_name": " Ravi & Co "}).json()["company_name"] == "Ravi & Co"
+    assert client.delete(f"/invoices/{inv_id}").json()["deleted"] is True
+    assert client.get(f"/invoices/{inv_id}").status_code == 404
