@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InvoiceGuard architecture</title>
+<meta name="claude:search" content="A one-page overview of InvoiceGuard, an AI tool that reads Indian GST supplier invoices and checks them before they are paid. It explains why the project exists and shows the architecture as a two-lane diagram: offline model training and the live path of one invoice. It also lists the checks, the API, the code map and the known limits. Also called a system design document or architecture overview.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700&amp;family=Red+Hat+Text:wght@400;500;700&amp;display=swap">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#070f26);--ink:light-dark(#0b1f4b,#e8edf8);--muted:light-dark(#4b5a7c,#a9b4cf);
+  --band:#0b1f4b;--fig:light-dark(#ffffff,#0c1736);--lane:light-dark(#eef2fa,#15244e);--box:light-dark(#ffffff,#0c1736);
+  --line:light-dark(#c3cde3,#34477c);--acc:light-dark(#e0115f,#ff5c93);--soft:light-dark(#f1f4fa,#111e42)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Red Hat Text",system-ui,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display","Red Hat Text",system-ui,"Segoe UI",sans-serif;font-weight:700;line-height:1.08;margin:0}
+h1{font-size:clamp(38px,5vw,52px);margin-bottom:14px}
+h2{font-size:clamp(25px,3vw,32px);max-width:40ch;margin-bottom:18px}
+h3{font-size:19px;margin-bottom:6px}
+p{margin:0 0 14px;max-width:70ch}
+ul{margin:0 0 14px;padding-left:1.2em;max-width:72ch}
+li{margin-bottom:8px}
+code{font:.9em/1.4 ui-monospace,"Cascadia Code",Consolas,monospace}
+a{color:inherit}
+a:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:4px}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.band+.band{border-top:1px solid var(--line)}
+.note{color:var(--muted);font-size:15px}
+.scroll{overflow-x:auto}
+
+/* Top band */
+.top{background:var(--band);color:#fff}
+.top .lead{font-size:clamp(17px,1.7vw,19.5px);max-width:74ch;color:#e3e9f7}
+.status{display:inline-block;margin:4px 0 24px;padding:7px 14px;border-radius:12px;background:rgba(255,255,255,.12);font-size:14.5px}
+.hero{margin:0;background:var(--fig);color:var(--ink);border:1px solid rgba(255,255,255,.16);border-radius:16px;padding:14px}
+.hero svg{display:block;width:100%;min-width:1100px;height:auto}
+figcaption{font-size:14.5px;color:var(--muted);padding:10px 6px 2px;max-width:110ch}
+
+/* Diagram */
+svg text{fill:currentColor;font-size:13px}
+svg .t,svg .lt{font:700 15px "Red Hat Display","Red Hat Text",system-ui,sans-serif}
+svg .m{font:12px ui-monospace,"Cascadia Code",Consolas,monospace;fill:var(--muted)}
+svg .al{font-weight:700}
+svg .acc-t{fill:var(--acc);font-weight:700}
+.lane-off{fill:var(--lane)}
+.lane-on{fill:none;stroke:var(--line);stroke-width:1.5}
+.bx{fill:var(--box);stroke:var(--line);stroke-width:1.5}
+.bx.on{stroke:var(--ink);stroke-width:1.6}
+.ar{fill:none;stroke:currentColor;stroke-width:1.6}
+.ar.acc{stroke:var(--acc);stroke-width:2.4}
+.ah{fill:currentColor}.ahA{fill:var(--acc)}
+
+/* Section links */
+nav.links{background:var(--bg);border-bottom:1px solid var(--line);z-index:2}
+nav.links .wrap{display:flex;gap:4px;padding:8px max(5vw,16px);white-space:nowrap}
+nav.links a{flex:none;padding:8px 12px;border-radius:999px;text-decoration:none;font-weight:500;font-size:15px}
+nav.links a:hover{background:var(--soft)}
+@media(min-width:900px){nav.links{position:sticky;top:0}}
+
+/* Rows: a name on the left, the explanation on the right */
+.rows{border-top:1px solid var(--line);margin-bottom:26px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.4fr);gap:6px 32px;padding:15px 0;border-bottom:1px solid var(--line)}
+.row h3{font-size:18.5px;margin:0;padding-top:2px}
+.row p:last-child{margin-bottom:0}
+@media(max-width:720px){.row{grid-template-columns:minmax(0,1fr)}}
+
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:22px 36px}
+.cols p{margin:0}
+
+/* Tables */
+table{border-collapse:collapse;width:100%;font-size:15.5px}
+th,td{text-align:left;vertical-align:top;padding:10px 16px 10px 0;border-bottom:1px solid var(--line)}
+th{font-size:14px;color:var(--muted)}
+td code{white-space:nowrap;font-weight:700}
+.err{color:var(--acc);font-weight:700}
+.warn{font-weight:500}
+
+/* Data split bars */
+.bars{border-top:1px solid var(--line);margin:8px 0 10px}
+.bar{display:grid;grid-template-columns:minmax(0,14em) minmax(0,1fr) 3em minmax(0,1.4fr);gap:4px 16px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.bar .bl{font-weight:500}
+.bar b{font:700 21px "Red Hat Display",system-ui,sans-serif;text-align:right}
+.bar .note{margin:0}
+.tr{height:12px;background:var(--soft);border-radius:6px;overflow:hidden}
+.tr i{display:block;height:100%;background:var(--ink);border-radius:6px}
+.bar.u .tr i{background:var(--acc)}
+@media(max-width:760px){.bar{grid-template-columns:minmax(0,1fr) auto}.bar .bl{grid-area:1/1}.bar b{grid-area:1/2}.tr{grid-area:2/1/3/3}.bar .note{grid-area:3/1/4/3}}
+
+.results{border:2px solid var(--acc);border-radius:14px;padding:18px 22px;margin-top:26px}
+.results p{margin:12px 0 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chips span{padding:6px 12px;border-radius:999px;background:var(--soft);font-size:15px}
+footer{padding:26px max(5vw,16px) 40px;border-top:1px solid var(--line);color:var(--muted);font-size:14.5px}
+@media(max-width:600px){table{font-size:13px}}
+</style>
+</head>
+<body>
+
+<header class="band top">
+<div class="wrap">
+<h1>InvoiceGuard</h1>
+<p class="lead">InvoiceGuard reads GST invoices from Indian suppliers (PDFs, scans and phone photos), fills in the invoice data with a fine-tuned AI model, and checks it before anyone pays: the GST maths, both GSTINs, the e-invoice QR code, duplicate bills and sudden price jumps. A person then looks only at the fields the system is unsure about or has found a problem in.</p>
+<p class="status">Status, 25 Dec 2026: complete. Model v2 trained and in use, evaluation run, 108 tests passing, API and review app tested live.</p>
+
+<figure class="hero">
+<div class="scroll">
+<svg viewBox="0 0 1280 560" role="img" aria-label="InvoiceGuard architecture in two lanes. Offline lane, done once: make invoices, make them messy, read and label, train on the GPU, pick a threshold, test and report. The trained model goes to the find-the-fields step and the threshold goes to the decide step of the live lane. Live lane, for every upload: invoice in, read the page, find the fields, check it, decide, person reviews. Saved invoices feed the duplicate check and approved prices feed the price check.">
+<defs>
+<marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ah" d="M0,0L10,5L0,10z"/></marker>
+<marker id="ahA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="ahA" d="M0,0L10,5L0,10z"/></marker>
+</defs>
+
+<rect class="lane-off" x="8" y="8" width="1264" height="176" rx="14"/>
+<text class="lt" x="28" y="36">Built once, offline: make the data, train, measure</text>
+
+<rect class="bx" x="28" y="52" width="184" height="116" rx="10"/>
+<text class="t" x="42" y="78">Make invoices</text>
+<text x="42" y="100">1,940 invoices from</text>
+<text x="42" y="118">7 layouts + random, 2 held out</text>
+<text class="m" x="42" y="152">synth/</text>
+
+<rect class="bx" x="236" y="52" width="184" height="116" rx="10"/>
+<text class="t" x="250" y="78">Make them messy</text>
+<text x="250" y="100">phone-photo tilt, blur,</text>
+<text x="250" y="118">noise; planted errors</text>
+<text class="m" x="250" y="152">synth/degrade.py</text>
+
+<rect class="bx" x="444" y="52" width="184" height="116" rx="10"/>
+<text class="t" x="458" y="78">Read and label</text>
+<text x="458" y="100">OCR every image, match</text>
+<text x="458" y="118">true fields to words</text>
+<text class="m" x="458" y="152">build_dataset.py</text>
+
+<rect class="bx" x="652" y="52" width="184" height="116" rx="10"/>
+<text class="t" x="666" y="78">Train on the GPU</text>
+<text x="666" y="100">fine-tune LayoutLMv3,</text>
+<text x="666" y="118">keep the best epoch</text>
+<text class="m" x="666" y="152">train_layoutlm.py</text>
+
+<rect class="bx" x="860" y="52" width="184" height="116" rx="10"/>
+<text class="t" x="874" y="78">Pick a threshold</text>
+<text x="874" y="100">fields above it are</text>
+<text x="874" y="118">99.5% right (val set)</text>
+<text class="m" x="874" y="152">evaluate.py</text>
+
+<rect class="bx" x="1068" y="52" width="184" height="116" rx="10"/>
+<text class="t" x="1082" y="78">Test and report</text>
+<text x="1082" y="100">unseen layout, photos,</text>
+<text x="1082" y="118">planted-error audit set</text>
+<text class="m" x="1082" y="152">reports/results.md</text>
+
+<line class="ar" x1="214" y1="110" x2="234" y2="110" marker-end="url(#ah)"/>
+<line class="ar" x1="422" y1="110" x2="442" y2="110" marker-end="url(#ah)"/>
+<line class="ar" x1="630" y1="110" x2="650" y2="110" marker-end="url(#ah)"/>
+<line class="ar" x1="838" y1="110" x2="858" y2="110" marker-end="url(#ah)"/>
+<line class="ar" x1="1046" y1="110" x2="1066" y2="110" marker-end="url(#ah)"/>
+
+<path class="ar acc" d="M744,168 V212 H536 V282" marker-end="url(#ahA)"/>
+<text class="acc-t" x="640" y="204" text-anchor="middle">trained model</text>
+<path class="ar acc" d="M952,168 V282" marker-end="url(#ahA)"/>
+<text class="acc-t" x="962" y="216">review threshold</text>
+
+<rect class="lane-on" x="8" y="236" width="1264" height="316" rx="14"/>
+<text class="lt" x="28" y="264">Live: every invoice that is uploaded</text>
+
+<rect class="bx on" x="28" y="284" width="184" height="156" rx="10"/>
+<text class="t" x="42" y="310">Invoice in</text>
+<text x="42" y="332">PDF, scan or phone</text>
+<text x="42" y="350">photo; every page read</text>
+<text class="m" x="42" y="418">api/main.py</text>
+
+<rect class="bx on" x="236" y="284" width="184" height="156" rx="10"/>
+<text class="t" x="250" y="310">Read the page</text>
+<text x="250" y="332">PDF text layer if it</text>
+<text x="250" y="350">has one, else OCR:</text>
+<text x="250" y="368">words and their boxes</text>
+<text class="m" x="250" y="418">ocr.py · RapidOCR</text>
+
+<rect class="bx on" x="444" y="284" width="184" height="156" rx="10"/>
+<text class="t" x="458" y="310">Find the fields</text>
+<text x="458" y="332">LayoutLMv3 labels</text>
+<text x="458" y="350">every word, then builds</text>
+<text x="458" y="368">fields and line items,</text>
+<text x="458" y="386">each with a confidence</text>
+<text class="m" x="458" y="418">extraction/</text>
+
+<rect class="bx on" x="652" y="284" width="184" height="156" rx="10"/>
+<text class="t" x="666" y="310">Check it</text>
+<text x="666" y="332">GSTIN and GST maths</text>
+<text x="666" y="350">e-invoice QR vs print</text>
+<text x="666" y="368">duplicate bills</text>
+<text x="666" y="386">price jumps</text>
+<text class="m" x="666" y="412">validation/</text>
+<text class="m" x="666" y="428">detection/</text>
+
+<rect class="bx on" x="860" y="284" width="184" height="156" rx="10"/>
+<text class="t" x="874" y="310">Decide</text>
+<text x="874" y="332">needs a person if a</text>
+<text x="874" y="350">field is unsure or</text>
+<text x="874" y="368">missing, or a check</text>
+<text x="874" y="386">finds a problem</text>
+<text class="m" x="874" y="418">review.py</text>
+
+<rect class="bx on" x="1068" y="284" width="184" height="156" rx="10"/>
+<text class="t" x="1082" y="310">Person reviews</text>
+<text x="1082" y="332">saved as pending; fix</text>
+<text x="1082" y="350">flagged fields, then</text>
+<text x="1082" y="368">approve or reject;</text>
+<text x="1082" y="386">export CSV or Excel</text>
+<text class="m" x="1082" y="418">ui/ · storage.py</text>
+
+<line class="ar" x1="214" y1="362" x2="234" y2="362" marker-end="url(#ah)"/>
+<line class="ar" x1="422" y1="362" x2="442" y2="362" marker-end="url(#ah)"/>
+<line class="ar" x1="630" y1="362" x2="650" y2="362" marker-end="url(#ah)"/>
+<line class="ar" x1="838" y1="362" x2="858" y2="362" marker-end="url(#ah)"/>
+<line class="ar" x1="1046" y1="362" x2="1066" y2="362" marker-end="url(#ah)"/>
+
+<path class="ar" d="M1160,440 V480 H744 V446" marker-end="url(#ah)"/>
+<text class="al" x="952" y="502" text-anchor="middle">saved invoices → duplicate check</text>
+<text class="al" x="952" y="520" text-anchor="middle">approved prices only → price check</text>
+
+<rect class="bx" x="28" y="472" width="392" height="62" rx="10"/>
+<text class="t" x="42" y="497">Two ways in</text>
+<text x="42" y="520">REST API (FastAPI) or the review web app (Streamlit)</text>
+<path class="ar" d="M120,472 V446" marker-end="url(#ah)"/>
+</svg>
+</div>
+<figcaption>Top lane: work done once, offline, to build and test the model. Bottom lane: what happens to each uploaded invoice. The two magenta arrows are what the offline work gives the live system: the trained model and the review threshold. The arrow under the live lane shows saved invoices coming back into the checks.</figcaption>
+</figure>
+</div>
+</header>
+
+<nav class="links" aria-label="Sections"><div class="wrap scroll">
+<a href="#purpose">Purpose</a><a href="#flow">One invoice</a><a href="#checks">Checks</a><a href="#model">Model</a><a href="#api">API and app</a><a href="#code">Code</a><a href="#limits">Limits</a>
+</div></nav>
+
+<main>
+<section id="purpose" class="band"><div class="wrap">
+<h2>It catches bad supplier invoices before they are paid</h2>
+<p>Businesses in India get supplier invoices as PDFs, scans and phone photos. Usually a person types each one into the accounts and checks the tax by eye. This is slow, and mistakes get through. These are the mistakes InvoiceGuard looks for, and what it does about each one.</p>
+<div class="rows">
+<div class="row"><h3>The total is wrong</h3><p>It does the maths again: quantity × rate for each line, the sum of the lines, CGST + SGST or IGST, and the grand total. A difference of up to ₹1 is allowed for rounding.</p></div>
+<div class="row"><h3>A GSTIN is invalid</h3><p>It checks the format, the state code and the checksum (the last character) of the supplier's and the buyer's GSTIN.</p></div>
+<div class="row"><h3>The wrong GST type is charged</h3><p>A supply within one state uses CGST + SGST, in equal parts. A supply between states uses IGST. It reads both states from the GSTINs and flags the wrong type.</p></div>
+<div class="row"><h3>The QR code does not match the print</h3><p>Many GST invoices carry an e-invoice QR code from the government's Invoice Registration Portal. InvoiceGuard reads it and compares the GSTINs, invoice number, date and total with the printed values.</p></div>
+<div class="row"><h3>The same bill comes twice</h3><p>It compares the supplier, invoice number, total and date with every invoice already saved. A second upload of the same bill is caught, even as a different file type.</p></div>
+<div class="row"><h3>A price quietly goes up</h3><p>It compares each unit price with the same supplier's earlier approved prices for that item, and flags a big jump.</p></div>
+<div class="row"><h3>Typing takes too long</h3><p>The model fills in the invoice fields and line items. Each field gets a confidence score, so a person checks only the uncertain ones.</p></div>
+</div>
+<div class="cols">
+<div><h3>Who it is for</h3><p>Accounts teams in small and mid-size businesses, and CA firms that handle invoices for many clients.</p></div>
+<div><h3>What they get</h3><p>Less typing, mistakes caught before payment, and a checked CSV or Excel file of approved invoices for their accounting software.</p></div>
+<div><h3>Why it is a strong AI/ML project</h3><p>It fine-tunes a document AI model (LayoutLMv3) on a laptop GPU, compares it with a rules baseline on an invoice layout the model never saw, decides when to trust the model with a measured threshold, and ships as a working app: API, review screen, database and tests.</p></div>
+</div>
+</div></section>
+
+<section id="flow" class="band"><div class="wrap">
+<h2>Each invoice goes through six steps, and a person sees only what is flagged</h2>
+<div class="rows">
+<div class="row"><h3>Invoice in</h3><p>A file arrives through the REST API or the web app: PDF, PNG, JPG, WEBP or TIFF, up to 15 MB.</p></div>
+<div class="row"><h3>Read the page</h3><p>If a PDF has a real text layer (10 words or more), the text is taken from it directly. Otherwise the page is rendered at 150 dpi and RapidOCR reads it on the CPU, giving each word and its box. Words that OCR joins together, such as <code>GSTIN:08ABC…</code>, are split again, and the page tilt is measured so that rows still line up. A PDF with several pages (up to 10) is read as one invoice: the header comes from the first page, line items from every page and the totals from the last page.</p></div>
+<div class="row"><h3>Find the fields</h3><p>LayoutLMv3 uses three things at once: the words, where they sit on the page, and the page image. It labels each word as one of 15 field types, or as other. Header fields: supplier name, supplier GSTIN, buyer GSTIN, invoice number, date, taxable value, CGST, SGST, IGST and grand total. For each line: description, HSN/SAC, quantity, rate and amount.</p><p>Words next to each other join into one field, and words on the same row become one line item. Each field keeps the model's confidence. Then the values are cleaned: ₹ signs and commas in amounts, many date formats, and look-alike characters in a GSTIN (O for 0, I for 1). A GSTIN fix is kept only if the checksum then passes, and the reviewer is told (<code>OCR_REPAIRED</code>). If no trained model is installed, keyword rules do this step.</p></div>
+<div class="row"><h3>Check it</h3><p>The GST rules, the QR code, duplicates and price history. The full list is in the next section.</p></div>
+<div class="row"><h3>Decide</h3><p>The invoice needs a person if any field's confidence is below the threshold, a key field is missing (supplier GSTIN, invoice number, date or total), or any check finds a problem. A field's confidence is the weakest word's label probability multiplied by the OCR's own reading score, because the model alone stays sure even when OCR misread a character. Each field has its own threshold, chosen on the validation set so that at least 99.5% of the values above it are correct. A value that matches the e-invoice QR is accepted without this test. Only the flagged fields are marked for the reviewer.</p></div>
+<div class="row"><h3>Person reviews</h3><p>Every invoice is saved in SQLite as pending, with its findings and OCR text. The review screen shows the image next to an editable form. Saving runs every check again on the corrected values. Then the reviewer approves or rejects the invoice. Approved invoices download as CSV or Excel, and their prices become the history for later price checks. Rejected invoices never count.</p></div>
+</div>
+</div></section>
+
+<section id="checks" class="band"><div class="wrap">
+<h2>Fourteen checks, each tied to the field it is about</h2>
+<p>An error is a clear problem; a warning needs a look. Every finding sends the invoice to a person and marks the field on the form.</p>
+<div class="scroll">
+<table>
+<thead><tr><th>Check</th><th>What it catches</th><th>Level</th></tr></thead>
+<tbody>
+<tr><td><code>INVALID_GSTIN</code></td><td>A GSTIN fails the format, the state code or the checksum</td><td class="err">Error</td></tr>
+<tr><td><code>OCR_REPAIRED</code></td><td>A look-alike character in a GSTIN was fixed, and the checksum now passes</td><td class="warn">Warning</td></tr>
+<tr><td><code>MISSING_FIELD</code></td><td>Supplier GSTIN, invoice number, date or total was not found</td><td class="warn">Warning</td></tr>
+<tr><td><code>LINE_MISMATCH</code></td><td>Quantity × rate is not the line amount</td><td class="err">Error</td></tr>
+<tr><td><code>TAXABLE_MISMATCH</code></td><td>The line amounts do not add up to the taxable value</td><td class="err">Error</td></tr>
+<tr><td><code>GST_TYPE_CONFLICT</code></td><td>Both IGST and CGST/SGST are charged</td><td class="err">Error</td></tr>
+<tr><td><code>CGST_SGST_UNEQUAL</code></td><td>CGST and SGST are different amounts</td><td class="warn">Warning</td></tr>
+<tr><td><code>WRONG_GST_TYPE</code></td><td>IGST within one state, or CGST/SGST between two states</td><td class="warn">Warning</td></tr>
+<tr><td><code>TOTAL_MISMATCH</code></td><td>Taxable value plus taxes is not the grand total</td><td class="err">Error</td></tr>
+<tr><td><code>QR_MISMATCH</code></td><td>The e-invoice QR code disagrees with the printed GSTINs, number, date or total</td><td class="err">Error</td></tr>
+<tr><td><code>DUPLICATE</code></td><td>Same supplier and invoice number as a saved invoice, plus the same total or date</td><td class="err">Error</td></tr>
+<tr><td><code>POSSIBLE_DUPLICATE</code></td><td>Same supplier, total and date as a saved invoice, but a different number</td><td class="warn">Warning</td></tr>
+<tr><td><code>PRICE_ANOMALY</code></td><td>A unit price is far from this supplier's past approved prices: at least 3 past prices, a robust z-score above 3.5 and a change of more than 25%</td><td class="warn">Warning</td></tr>
+<tr><td><code>PAGES_DISAGREE</code></td><td>Pages of one file show different invoice numbers or supplier GSTINs (maybe several invoices in one file)</td><td class="warn">Warning</td></tr>
+</tbody>
+</table>
+</div>
+<p class="note">Money comparisons allow up to ₹1 for rounding. Supplier and invoice-number matching allow small OCR slips, but the digits of the invoice number must be the same.</p>
+</div></section>
+
+<section id="model" class="band"><div class="wrap">
+<h2>The model learns from generated invoices and is tested on a layout it never saw</h2>
+<p>Real supplier invoices are private, and labelling them by hand is slow. So the project makes its own: a generator draws GST invoices in which every value and its position on the page are known, and it can plant errors on purpose.</p>
+<div class="bars">
+<div class="bar"><span class="bl">Training</span><span class="tr"><i style="width:100%"></i></span><b>600</b><span class="note">Layouts T1–T5, half of them phone photos</span></div>
+<div class="bar"><span class="bl">Extra training (v2)</span><span class="tr"><i style="width:100%"></i></span><b>600</b><span class="note">Random layout TR: blocks, words and columns change on every invoice</span></div>
+<div class="bar"><span class="bl">Validation</span><span class="tr"><i style="width:16.7%"></i></span><b>100</b><span class="note">T1–T5, half photos. Picks the best epoch and the threshold</span></div>
+<div class="bar"><span class="bl">Test, seen layouts, clean</span><span class="tr"><i style="width:13.3%"></i></span><b>80</b><span class="note">T1–T5, new invoices</span></div>
+<div class="bar"><span class="bl">Test, seen layouts, photo</span><span class="tr"><i style="width:13.3%"></i></span><b>80</b><span class="note">T1–T5, phone-photo damage</span></div>
+<div class="bar u"><span class="bl">Test, unseen layout T6</span><span class="tr"><i style="width:20%"></i></span><b>120</b><span class="note">60 clean + 60 photo, never used in training</span></div>
+<div class="bar u"><span class="bl">Test, unseen layout T7</span><span class="tr"><i style="width:20%"></i></span><b>120</b><span class="note">60 clean + 60 photo, written before v2 was trained</span></div>
+<div class="bar"><span class="bl">Audit set</span><span class="tr"><i style="width:40%"></i></span><b>240</b><span class="note">Layouts T1–T6 as one stream, with planted problems</span></div>
+</div>
+<p class="note">Bar length is the number of invoices. Magenta marks the layouts the model never saw.</p>
+<div class="rows">
+<div class="row"><h3>The unseen layouts</h3><p>Layouts T6 and T7 are never used for training. T6 uses different words (“Document No.”, “Assessable Value”, “Amount Payable”), puts the HSN column first, and prints the supplier GSTIN only in the footer. T7 (“GST Sales Voucher”) puts the buyer first and uses “Voucher No” and “Bill Amount”. The random training layout TR never uses any of their words. Testing on them shows whether the model learned what a field is, not just where it usually sits. T7 was written before model v2 was trained, so it is the fully blind test.</p></div>
+<div class="row"><h3>Phone photos</h3><p>Half of the training and validation invoices, and the photo test sets, are made to look like phone photos: a small tilt (up to 3°), scaling, shift, uneven light, noise, blur and JPEG compression. The word boxes move with the image, so the labels stay right.</p></div>
+<div class="row"><h3>Planted problems</h3><p>The audit set has wrong totals, wrong line amounts, invalid GSTINs, price jumps (1.8 to 3.5 times the usual price) and re-scanned duplicates. It also has recurring invoices (same items and amount, but a new number and date). These look like duplicates but are not, so flagging them counts as a false alarm.</p></div>
+<div class="row"><h3>Training</h3><p>Every image goes through the same OCR as the live system, and the true field boxes are matched to the OCR words by overlap. LayoutLMv3-base is then fine-tuned to label words (16 labels: 15 fields plus other) on the laptop's RTX 3050 GPU (6 GB), with mixed precision. The epoch with the best validation score is kept. Model v1 learned from T1–T5 only; model v2, now in use, also learned from 600 random-layout invoices. v2 was kept because it met a rule fixed before training (validation score at least 0.9976; it scored 1.0000).</p></div>
+<div class="row"><h3>How it is measured</h3><ul>
+<li>Field F1, the share of invoices with every field right, and line-item F1, for each test set, on real OCR output.</li>
+<li>Three readers side by side: keyword rules, LayoutLMv3, and the oracle (the true labels passed through OCR, which is the best any reader can do with this OCR).</li>
+<li>Review routing: how many invoices go to a person, and how accurate the rest are.</li>
+<li>Audit set: planted problems caught, false alarms on clean and recurring invoices, QR codes read, and wrong totals caught by the QR. Duplicates: key-field rules against a MiniLM text-embedding baseline. Price jumps: the robust rule against IsolationForest.</li>
+<li>Nothing is tuned on the test sets.</li>
+</ul></div>
+</div>
+<div class="results">
+<h3>Results for model v2 (measured 25 Dec 2026, from <code>reports/results.md</code>; v1 in brackets)</h3>
+<div class="scroll"><table>
+<thead><tr><th>Test set</th><th>Field F1, LayoutLMv3</th><th>Field F1, rules</th><th>Invoices sent to a person</th><th>Accuracy of auto-accepted fields</th></tr></thead>
+<tbody>
+<tr><td>Seen layouts, clean</td><td><b>99.9%</b> (99.9%)</td><td>72.7%</td><td>50.0%</td><td>100.0%</td></tr>
+<tr><td>Seen layouts, photo</td><td><b>98.9%</b> (98.9%)</td><td>62.8%</td><td>71.2%</td><td>100.0%</td></tr>
+<tr><td>Unseen layout T6, clean</td><td><b>93.9%</b> (77.7%)</td><td>30.7%</td><td>96.7%</td><td>99.8%</td></tr>
+<tr><td>Unseen layout T6, photo</td><td><b>89.6%</b> (75.1%)</td><td>30.6%</td><td>93.3%</td><td>97.7%</td></tr>
+<tr><td>Unseen layout T7, clean</td><td><b>98.5%</b> (96.7%)</td><td>16.2%</td><td>58.3%</td><td>100.0%</td></tr>
+<tr><td>Unseen layout T7, photo</td><td><b>95.7%</b> (94.0%)</td><td>9.5%</td><td>83.3%</td><td>99.8%</td></tr>
+</tbody></table></div>
+<p>Audit set, end to end: wrong totals caught 19 of 19, wrong line amounts 12 of 12, invalid GSTINs 10 of 12; false alarms on 6.1% of clean invoices. QR codes read 74 of 74. Duplicates: 100% precision, 100% recall, no recurring invoice flagged (text-embedding baseline: 60% and 43%). Price jumps: 100% precision, 92.3% recall (IsolationForest: 22% precision). Speed: OCR 3.6 s per page on the CPU, the model 0.14 s on the GPU.</p>
+<p>On seen layouts the model reaches the OCR ceiling. On new layouts the weak point is the supplier GSTIN: v2 reads it on 10% of T6 photos (where it is printed only in the footer) and 63% of T7 photos (v1: 87%). A missing or doubtful GSTIN always goes to a person, and the QR check catches a wrong one when a QR is printed. The full plain-language report is in <a href="project_report.html">project_report.html</a>.</p>
+</div>
+</div></section>
+
+<section id="api" class="band"><div class="wrap">
+<h2>Two ways in, with one pipeline behind them</h2>
+<p>The REST API (FastAPI) and the review web app (Streamlit) both call the same <code>AuditPipeline</code>, so they always give the same answer.</p>
+<div class="scroll">
+<table>
+<thead><tr><th>Endpoint</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>GET /health</code></td><td>Says the service is up and which reader is loaded (LayoutLMv3 or rules)</td></tr>
+<tr><td><code>POST /extract</code></td><td>Upload a PDF, PNG, JPG, WEBP or TIFF up to 15 MB. Returns the fields, the findings and whether a person must look</td></tr>
+<tr><td><code>GET /invoices?status=</code></td><td>Lists invoices: pending, approved or rejected</td></tr>
+<tr><td><code>GET /invoices/{id}</code></td><td>One invoice with its findings</td></tr>
+<tr><td><code>PUT /invoices/{id}</code></td><td>Saves corrections and runs every check again</td></tr>
+<tr><td><code>POST /invoices/{id}/approve</code><br><code>POST /invoices/{id}/reject</code></td><td>Approves or rejects the invoice</td></tr>
+<tr><td><code>GET /export.csv</code><br><code>GET /export.xlsx</code></td><td>Approved invoices as CSV or Excel</td></tr>
+<tr><td><code>POST /validate</code></td><td>Runs the GST checks on invoice data sent as JSON, without an image</td></tr>
+</tbody>
+</table>
+</div>
+<p class="note">The web app has two tabs. “Upload and review” shows the invoice image next to an editable form, with the flagged fields marked. “All invoices” lists every invoice by status and downloads the approved ones.</p>
+</div></section>
+
+<section id="code" class="band"><div class="wrap">
+<h2>Each part lives in its own module</h2>
+<div class="scroll">
+<table>
+<thead><tr><th>Path</th><th>Job</th></tr></thead>
+<tbody>
+<tr><td><code>src/invoiceguard/ocr.py</code></td><td>Opens a PDF or image, runs OCR, returns words with boxes and the page tilt</td></tr>
+<tr><td><code>extraction/layoutlm.py</code></td><td>The LayoutLMv3 model: labels words on the GPU (fp16)</td></tr>
+<tr><td><code>extraction/assemble.py</code></td><td>Turns labelled words into fields, table rows and confidences</td></tr>
+<tr><td><code>extraction/normalize.py</code></td><td>Cleans amounts, dates and invoice numbers; repairs GSTINs</td></tr>
+<tr><td><code>extraction/rules.py</code></td><td>Keyword rules: the baseline, and the fallback when there is no model</td></tr>
+<tr><td><code>extraction/llm.py</code></td><td>Optional comparison with Claude (written, not run)</td></tr>
+<tr><td><code>validation/</code></td><td>GSTIN checksum, GST maths, e-invoice QR reading and cross-check</td></tr>
+<tr><td><code>detection/</code></td><td>Duplicate matching and price-jump detection</td></tr>
+<tr><td><code>storage.py</code></td><td>SQLite store, status changes, CSV and Excel export</td></tr>
+<tr><td><code>review.py</code></td><td>Decides which fields a person must check (per-field thresholds)</td></tr>
+<tr><td><code>pipeline.py</code></td><td>Runs the steps in order and decides what needs a person</td></tr>
+<tr><td><code>api/main.py</code>, <code>ui/app.py</code></td><td>The FastAPI service and the Streamlit review app</td></tr>
+<tr><td><code>synth/</code></td><td>The invoice generator: layouts, photo damage, planted errors</td></tr>
+<tr><td><code>scripts/</code></td><td>Make the data, OCR and label it, train, evaluate, make demo samples</td></tr>
+<tr><td><code>tests/</code></td><td>Automated tests (pytest)</td></tr>
+</tbody>
+</table>
+</div>
+<h3 style="margin-top:26px">Built with</h3>
+<div class="chips"><span>Python 3.11</span><span>PyTorch (CUDA)</span><span>Hugging Face Transformers</span><span>RapidOCR (ONNX Runtime)</span><span>OpenCV</span><span>PyMuPDF</span><span>scikit-learn</span><span>sentence-transformers</span><span>RapidFuzz</span><span>FastAPI</span><span>Streamlit</span><span>SQLite</span><span>pandas</span><span>openpyxl</span><span>pytest</span><span>ruff</span><span>Docker</span></div>
+</div></section>
+
+<section id="limits" class="band"><div class="wrap">
+<h2>What it does not do yet</h2>
+<ul>
+<li><b>Only generated invoices so far.</b> No real invoices have been tested yet (<code>data/real_test/</code> is empty), so accuracy on real invoices is not known.</li>
+<li><b>The QR signature is not verified.</b> The QR code's contents are compared with the print, but the signature is not checked against the government's public key.</li>
+<li><b>One invoice per file.</b> A PDF holding several different invoices is flagged, not split.</li>
+<li><b>OCR runs on the CPU,</b> at about 3.6 seconds per page on this laptop.</li>
+<li><b>New layouts are harder.</b> The supplier GSTIN is often missed on a new layout, so most of those invoices go to a person (83–97% on photos).</li>
+<li><b>The Docker image is not built here.</b> The Dockerfile is written, but Docker is not installed on this laptop.</li>
+<li><b>The Claude comparison is not run.</b> The code is ready, but it needs an API key and costs money.</li>
+</ul>
+</div></section>
+</main>
+
+<footer><div class="wrap">InvoiceGuard · <code>docs/architecture.html</code> · Describes the code in <code>src/invoiceguard/</code> and <code>scripts/</code> as of 25 Dec 2026.</div></footer>
+</body>
+</html>

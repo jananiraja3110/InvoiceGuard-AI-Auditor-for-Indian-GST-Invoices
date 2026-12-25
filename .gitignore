@@ -1,0 +1,22 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Data and model weights stay out of git (never commit real invoices)
+data/**
+!data/**/
+!data/**/.gitkeep
+!data/README.md
+models/**
+!models/.gitkeep
+mlruns/
+*.db
+
+# Raw console logs from training/evaluation runs (the JSON/Markdown reports are kept)
+reports/**/*.log

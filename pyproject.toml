@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "invoiceguard"
+version = "0.1.0"
+description = "AI invoice auditor for Indian GST invoices: LayoutLMv3 extraction, GST validation, duplicate and price-anomaly detection, human review."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.6",
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "python-multipart>=0.0.9",
+    "streamlit>=1.33",
+    "pandas>=2.2",
+    "openpyxl>=3.1",
+    "pillow>=10.1",
+    "numpy>=1.26",
+    "opencv-python-headless>=4.8",
+    "pymupdf>=1.24",
+    "rapidocr-onnxruntime>=1.3",
+    "rapidfuzz>=3.0",
+    "scikit-learn>=1.4",
+    "qrcode>=7.4",
+    "torch>=2.2",
+    "transformers>=4.40",
+]
+
+[project.optional-dependencies]
+# Training, evaluation and the optional LLM baseline: pip install -e ".[ml]"
+ml = [
+    "accelerate>=0.30",
+    "seqeval>=1.2",
+    "sentence-transformers>=2.7",
+    "anthropic>=1.0",
+]
+dev = ["pytest>=8", "httpx", "ruff"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 130
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "SIM"]
+ignore = ["E731", "E702", "E501", "SIM102", "SIM108", "SIM115"]

@@ -1,0 +1,103 @@
+{
+  "model": "models/layoutlmv3-invoice",
+  "time": "2026-12-25 12:51",
+  "api": {
+    "health": {
+      "status": "ok",
+      "version": "0.1.0",
+      "extractor": "layoutlmv3"
+    },
+    "uploads": [
+      {
+        "file": "01_clean_invoice.png",
+        "issues": [],
+        "qr": "absent",
+        "needs_review": false,
+        "review_fields": [],
+        "seconds": 6.724,
+        "expected": "no errors",
+        "passed": true
+      },
+      {
+        "file": "02_phone_photo_with_qr.jpg",
+        "issues": [],
+        "qr": "decoded",
+        "needs_review": false,
+        "review_fields": [],
+        "seconds": 4.477,
+        "expected": "no errors",
+        "passed": true
+      },
+      {
+        "file": "03_wrong_total.jpg",
+        "issues": [
+          "QR_MISMATCH",
+          "TOTAL_MISMATCH"
+        ],
+        "qr": "decoded",
+        "needs_review": true,
+        "review_fields": [
+          "grand_total",
+          "igst",
+          "taxable_value"
+        ],
+        "seconds": 3.87,
+        "expected": [
+          "TOTAL_MISMATCH"
+        ],
+        "passed": true
+      },
+      {
+        "file": "04_invalid_gstin.png",
+        "issues": [
+          "INVALID_GSTIN"
+        ],
+        "qr": "absent",
+        "needs_review": true,
+        "review_fields": [
+          "invoice_number",
+          "vendor_gstin"
+        ],
+        "seconds": 4.185,
+        "expected": [
+          "INVALID_GSTIN"
+        ],
+        "passed": true
+      },
+      {
+        "file": "05_unseen_layout.jpg",
+        "issues": [
+          "MISSING_FIELD"
+        ],
+        "qr": "decoded",
+        "needs_review": true,
+        "review_fields": [
+          "vendor_gstin"
+        ],
+        "seconds": 4.109,
+        "expected": "report only",
+        "passed": true
+      },
+      {
+        "file": "06_same_invoice_as_pdf.pdf",
+        "issues": [
+          "DUPLICATE"
+        ],
+        "qr": "absent",
+        "needs_review": true,
+        "review_fields": [],
+        "seconds": 6.931,
+        "expected": [
+          "DUPLICATE"
+        ],
+        "passed": true
+      }
+    ],
+    "approve_status": 200,
+    "export_csv_rows": 5
+  },
+  "ui": {
+    "health": "ok"
+  },
+  "passed": true
+}

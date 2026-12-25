@@ -1,0 +1,21 @@
+              precision    recall  f1-score   support
+
+ BUYER_GSTIN      1.000     1.000     1.000       100
+        CGST      1.000     1.000     1.000         9
+        IGST      0.989     0.989     0.989        91
+INVOICE_DATE      1.000     1.000     1.000       100
+  INVOICE_NO      1.000     1.000     1.000       100
+ ITEM_AMOUNT      1.000     1.000     1.000       331
+   ITEM_DESC      1.000     1.000     1.000       331
+    ITEM_HSN      1.000     1.000     1.000       331
+    ITEM_QTY      1.000     1.000     1.000       331
+   ITEM_RATE      1.000     1.000     1.000       331
+        SGST      1.000     1.000     1.000         9
+     TAXABLE      1.000     1.000     1.000       100
+       TOTAL      1.000     1.000     1.000       100
+VENDOR_GSTIN      1.000     1.000     1.000       100
+ VENDOR_NAME      1.000     1.000     1.000       180
+
+   micro avg      1.000     1.000     1.000      2544
+   macro avg      0.999     0.999     0.999      2544
+weighted avg      1.000     1.000     1.000      2544

@@ -1,0 +1,193 @@
+# InvoiceGuard
+
+**AI invoice auditor for Indian GST invoices.** You upload an invoice PDF or a phone photo. InvoiceGuard reads it with a fine-tuned LayoutLMv3 model and checks the GST maths and the GSTIN checksum. It cross-checks the e-invoice QR code, catches duplicate invoices and unusual prices, and sends doubtful fields to a person for review. Approved invoices export to CSV or Excel.
+
+It is an audit and data-entry assistant. It does not file GST returns or give tax advice.
+
+See [docs/project_report.html](docs/project_report.html) for a plain-language report with images of every layout, all
+tests and all results, and [docs/architecture.html](docs/architecture.html) for a diagram of the whole workflow (open them in a browser).
+
+## Results
+
+Measured by `scripts/evaluate.py` on synthetic test invoices through real OCR. Nothing was tuned on the test sets. Full report: [reports/results.md](reports/results.md).
+The app uses model **v2**, trained on layouts T1–T5 plus 600 invoices with randomly varied layouts (TR). v1 (T1–T5 only) is kept in `models/layoutlmv3-invoice-v1` and its results in `reports/eval_v1/`.
+
+**Extraction, field F1**
+
+| Test set | v2 (in use) | v1 | Keyword rules | OCR ceiling (oracle) |
+|---|---|---|---|---|
+| Seen layouts, clean | 99.9% | 99.9% | 72.7% | 99.9% |
+| Seen layouts, phone photo | 98.9% | 98.9% | 62.8% | 98.9% |
+| Unseen layout T6, clean | 93.9% | 77.7% | 30.7% | 100.0% |
+| Unseen layout T6, phone photo | 89.6% | 75.1% | 30.6% | 98.8% |
+| Unseen layout T7, clean | 98.5% | 96.7% | 16.2% | 100.0% |
+| Unseen layout T7, phone photo | 95.7% | 94.0% | 9.5% | 97.7% |
+
+T7 was written before v2 was trained and is the fully blind test. T6 is only partly blind for v2, because the random layouts were added after seeing v1 fail on T6.
+The weak point is the **supplier GSTIN on a new layout**: v2 gets it right on 10% of T6 photos (printed only in the footer) and 63% of T7 photos (v1: 87%), while the buyer GSTIN improved from 0% to 67% (T6) and 88% to 98% (T7). A missing or doubtful GSTIN always goes to a person, and the e-invoice QR cross-check catches a wrong one when a QR is printed.
+
+**Human review routing** (per-field thresholds on label probability × OCR score, chosen on validation for 99.5% accuracy)
+
+| Test set | Invoices sent to a person | Fields auto-accepted | Accuracy of auto-accepted fields |
+|---|---|---|---|
+| Seen layouts, clean | 50.0% | 93.2% | 100.0% |
+| Seen layouts, photo | 71.2% | 88.7% | 100.0% |
+| Unseen layout T6, clean | 96.7% | 88.1% | 99.8% |
+| Unseen layout T6, photo | 93.3% | 80.2% | 97.7% |
+| Unseen layout T7, clean | 58.3% | 92.4% | 100.0% |
+| Unseen layout T7, photo | 83.3% | 83.9% | 99.8% |
+
+The first design (one threshold on label probability) sent 100% of invoices to review; see the design comparison in the report.
+
+**Audit stream** (240 photo invoices, end to end): wrong grand totals caught 19/19, wrong line amounts 12/12, invalid GSTINs 10/12; false alarms on 6.1% of clean invoices (v1: 9.1%). E-invoice QR decoded on 74/74 photos. Duplicates: 100% precision, 100% recall, 0 of 8 recurring look-alikes flagged (MiniLM embedding baseline: 60% / 43%, 3 of 8 flagged). Price jumps: robust median/MAD rule 100% precision, 92.3% recall (IsolationForest: 21.8% precision).
+
+**Speed:** OCR 3.6 s per page (CPU); LayoutLMv3 0.14 s per page (RTX 3050 laptop GPU).
+
+**Tests:** 108 automatic tests pass (`pytest`); the live smoke test (`scripts/smoke_test.py`) starts the API and the UI, uploads the six samples and checks every expected finding.
+
+## How it works
+
+```
+PDF / photo
+   │
+   ├─ PDF with a text layer ─► PyMuPDF words (exact)
+   └─ scan or photo ─────────► RapidOCR (ONNX, CPU) ─► words + boxes + page skew
+                                   │
+                                   ▼
+             LayoutLMv3 token classifier (text + layout + image, 16 labels)
+                                   │  per-word label + confidence
+                                   ▼
+             assemble: spans → fields, rows → line items (skew-aware),
+             normalise amounts / dates / GSTIN (checksum-verified OCR repair)
+                                   │
+                                   ▼
+   validation ── GSTIN checksum · qty × rate · Σ lines = taxable · CGST = SGST
+                 intra- vs inter-state tax type · grand total · required fields
+   e-invoice QR ─ decode and cross-check GSTINs, number, date, total
+   duplicates ── vendor + invoice number + amount/date (fuzzy, OCR-tolerant)
+   prices ────── robust z-score against the vendor's own price history
+                                   │
+                                   ▼
+   review routing: low-confidence fields, missing fields and failed checks are flagged
+   FastAPI service · Streamlit review UI · SQLite store · CSV/Excel export
+```
+
+| Part | Method | Where |
+|---|---|---|
+| OCR | RapidOCR (PP-OCR models on ONNX Runtime); PyMuPDF for digital PDFs | `src/invoiceguard/ocr.py` |
+| Extraction | LayoutLMv3-base fine-tuned for token classification on OCR words | `extraction/layoutlm.py`, `scripts/train_layoutlm.py` |
+| Baseline | Keyword and regex rules written from the training layouts | `extraction/rules.py` |
+| LLM baseline | Claude vision extractor with a JSON schema (implemented, not run: no credentials) | `extraction/llm.py` |
+| Confidence and review | Weakest word of each field, label probability × OCR score; per-field thresholds chosen on validation data; QR-confirmed values skip the test | `review.py`, `scripts/evaluate.py` |
+| Validation | GSTIN mod-36 checksum, line/tax/total arithmetic, GST type rules | `validation/` |
+| E-invoice QR | OpenCV QR decoding, payload parsing, field cross-check | `validation/qr.py` |
+| Duplicates | Key-field matching with fuzzy vendor and invoice-number comparison; MiniLM embeddings as a comparison baseline | `detection/duplicates.py` |
+| Price anomalies | Median/MAD robust z-score per vendor and item; IsolationForest as a comparison | `detection/anomaly.py` |
+| Synthetic data | 5 fixed training layouts, a randomly varied training layout, 2 held-out layouts, photo degradation, e-invoice QR, seeded errors | `synth/` |
+
+## Quick start
+
+Python 3.11. All commands run from the project folder.
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate                 # Linux/macOS: source .venv/bin/activate
+pip install torch --index-url https://download.pytorch.org/whl/cu128   # or /whl/cpu
+pip install -e ".[ml,dev]"
+pytest -q
+```
+
+The trained model (about 500 MB) and the generated data are not stored in git. Without a model the app still runs, using the keyword-rules reader. Reproduce the data, model and report (about 2 hours on a laptop with an RTX 3050; OCR on the CPU is the slow part):
+
+```bash
+python scripts/generate_data.py                      # synthetic invoices + gold labels -> data/synthetic/
+python scripts/generate_extra.py                     # random-layout training set + held-out T7 tests (own seed)
+python scripts/build_dataset.py --workers 4               # OCR + label alignment -> data/processed/
+python scripts/build_dataset.py --workers 4 --splits train_extra test_unseen2_clean test_unseen2_photo
+python scripts/train_layoutlm.py --train-splits train train_extra --reports reports/v2_training   # -> models/layoutlmv3-invoice/
+python scripts/evaluate.py --training-log reports/v2_training/training_log.json                  # -> reports/results.md, .json
+python scripts/smoke_test.py                         # live API + UI test -> reports/smoke_test.json
+python scripts/make_ai_sees.py && python scripts/make_report.py   # -> docs/project_report.html
+python scripts/make_samples.py                       # demo files -> samples/
+```
+
+Run the service and the review UI:
+
+```bash
+uvicorn invoiceguard.api.main:app --port 8000        # API docs at http://localhost:8000/docs
+streamlit run src/invoiceguard/ui/app.py             # review UI at http://localhost:8501
+```
+
+Without a trained model in `models/layoutlmv3-invoice/`, both fall back to the rules extractor (`/health` shows which one is loaded).
+
+Try it with the files in `samples/`:
+
+```bash
+curl -F "file=@samples/03_wrong_total.jpg" http://localhost:8000/extract
+```
+
+## API
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/health` | Status and which extractor is loaded |
+| POST | `/extract` | Upload a PDF or image (≤ 15 MB). Returns the extracted invoice, issues, duplicates, price anomalies and the fields to review. Stored as pending |
+| GET | `/invoices?status=` | List stored invoices |
+| GET | `/invoices/{id}` | One invoice with its audit result |
+| PUT | `/invoices/{id}` | Save reviewer corrections. Every check runs again |
+| POST | `/invoices/{id}/approve` · `/reject` | Set the review status |
+| GET | `/export.csv` · `/export.xlsx` | Approved invoices, one row per line item |
+| POST | `/validate` | Validate invoice JSON without storing it |
+
+Issue codes: `INVALID_GSTIN`, `OCR_REPAIRED`, `MISSING_FIELD`, `LINE_MISMATCH`, `TAXABLE_MISMATCH`, `GST_TYPE_CONFLICT`, `CGST_SGST_UNEQUAL`, `WRONG_GST_TYPE`, `TOTAL_MISMATCH`, `QR_MISMATCH`, `DUPLICATE`, `POSSIBLE_DUPLICATE`, `PRICE_ANOMALY`, `PAGES_DISAGREE`.
+
+## Docker
+
+```bash
+docker build -t invoiceguard .      # after training: the image copies models/layoutlmv3-invoice
+docker run -p 8000:8000 invoiceguard
+```
+
+The image uses CPU-only PyTorch. The Dockerfile has not been built or tested on this machine because Docker is not installed here.
+
+## Data
+
+All training and test invoices are synthetic, generated by `src/invoiceguard/synth/`. No real financial data is used or committed.
+
+- **Layouts.** T1–T5 are used for training and validation. TR (training only, v2) changes block positions, label wording, sizes and column order on every invoice; its word lists exclude every word of the held-out layouts. T6 and T7 are held out, each with its own arrangement and wording ("Document No.", "Assessable Value", "Central Tax"; "Voucher No", "Consignee GST Regn. No.", "Bill Amount").
+- **Content.** Vendors and buyers get valid GSTINs (with checksums) from 10 states. There are 36 items with HSN codes and GST rates of 5/12/18/28%. Invoice-number and date formats vary per vendor, and amounts use Indian, plain or western grouping. Seven fonts are used.
+- **Photo style.** Small rotation (±3°), scale and shift, uneven lighting, paper tint, noise, blur and JPEG compression (quality 35–75). Gold boxes are transformed with the image.
+- **E-invoice QR.** On some templates the invoice carries a signed-JWT-style payload in the NIC e-invoice format. The signature is random.
+- **Audit stream.** Invoices in arrival order for a set of vendors, with seeded wrong totals, wrong line amounts, invalid GSTINs, inflated prices, re-sent duplicates (as photos of the same invoice) and recurring look-alike invoices (hard negatives).
+
+Splits: train 600, train_extra (TR) 600, val 100, test seen-layout clean 80 / photo 80, test T6 clean 60 / photo 60, test T7 clean 60 / photo 60, audit stream 240 (1,940 invoices). `scripts/generate_extra.py` makes train_extra and the T7 tests with its own seed, so the original splits are unchanged. See `data/README.md`.
+
+## Project layout
+
+```
+src/invoiceguard/
+  ocr.py              PDF/image -> words with boxes (PyMuPDF or RapidOCR), skew estimate
+  extraction/         labels, LayoutLMv3 extractor, span/row assembly, normalisation, rules and LLM baselines
+  validation/         GSTIN checksum, totals and GST rules, e-invoice QR decode + cross-check
+  detection/          duplicate detection, price-anomaly detection
+  pipeline.py         one invoice end to end: OCR -> extract -> checks -> review fields -> store
+  storage.py          SQLite store, CSV/Excel export
+  api/main.py         FastAPI service
+  ui/app.py           Streamlit review UI
+  synth/              synthetic invoice generator (layouts, degradation, QR, seeded errors)
+scripts/              generate_data, generate_extra, build_dataset, train_layoutlm, evaluate, smoke_test, make_report, make_samples
+tests/                pytest suite
+reports/              results.md / results.json, training log
+docs/                 PROJECT_PLAN.md, REVIEW.md
+samples/              demo invoices (synthetic)
+```
+
+## Limitations
+
+- **Synthetic data only.** No real invoices were available, so every number above comes from generated data. Real invoices have more layouts, stamps, handwriting, folds and multiple pages, so expect lower accuracy on them. `data/real_test/` is there for a real held-out set.
+- **One held-out layout.** It tests generalisation to new wording and arrangement, but not to the full variety of real invoices.
+- **Multi-page PDFs are read as one invoice** (up to 10 pages): header from the first page, line items from all pages, totals from the last page. If pages show different invoice numbers or supplier GSTINs, a `PAGES_DISAGREE` warning says the file may hold several invoices; splitting such files is not done.
+- **QR signature not checked.** The e-invoice QR is decoded and compared field by field. Its signature is not verified against the NIC public key.
+- **Licence.** The LayoutLMv3 weights are licensed CC BY-NC-SA 4.0. That is fine for a portfolio or for research, but not for commercial use. A commercial version would need a differently licensed model, such as LiLT or a Donut-style model trained from scratch.
+
+More detail is in [reports/results.md](reports/results.md) and [docs/REVIEW.md](docs/REVIEW.md).

@@ -1,0 +1,13 @@
+.venv
+venv
+data
+notebooks
+tests
+reports
+.env
+*.db
+__pycache__
+.pytest_cache
+.ruff_cache
+models/*
+!models/layoutlmv3-invoice
