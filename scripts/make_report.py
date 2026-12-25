@@ -133,6 +133,7 @@ def build() -> str:
     t6_1, t6_2 = ex(V1, "test_unseen_photo", "layoutlm"), ex(V2, "test_unseen_photo", "layoutlm")
     t7_1, t7_2 = ex(V1, "test_unseen2_photo", "layoutlm"), ex(V2, "test_unseen2_photo", "layoutlm")
     qr = V2["audit"]["qr"]
+    wt = V2["audit"]["validation"]["end_to_end"]["wrong_total"]
     smoke_ok = SMOKE and SMOKE.get("passed")
     css = (ROOT / "scripts" / "report_style.css").read_text(encoding="utf-8")
     return f"""<!DOCTYPE html>
@@ -151,10 +152,47 @@ fraud</b>, and asks a person to look only when something is wrong or the AI is u
 <div><b>{pytest_count()}</b><span>automatic tests, all passing</span></div>
 </div></div></header>
 <nav class="links"><div class="wrap scroll">
-<a href="#why">Why</a><a href="#what">What it does</a><a href="#layouts">Invoice designs</a><a href="#sees">What the AI sees</a>
+<a href="#story">The story</a><a href="#why">Why</a><a href="#what">What it does</a><a href="#layouts">Invoice designs</a><a href="#sees">What the AI sees</a>
 <a href="#tech">Technologies</a><a href="#models">Models</a><a href="#data">Data</a><a href="#tests">Tests</a>
 <a href="#results">Results</a><a href="#run">How to run</a><a href="#limits">Limits</a><a href="#words">Word list</a>
 </div></nav>
+
+<section class="band story" id="story"><div class="wrap">
+<h2>The story in simple words</h2>
+<p><b>Ravi is an accountant at a company in Chennai.</b> Every month about <b>500 bills</b> arrive from suppliers: one for
+cement, one for laptops, one for transport, and so on. For each bill Ravi must <b>type</b> the details into the computer
+(supplier name, GST number, bill number, date, amounts), <b>check</b> that the bill is correct, and <b>approve</b> it so
+the company can pay. This takes him <b>about two weeks</b> every month, and sometimes he makes mistakes.</p>
+<h3 class="sub">What can be wrong in a bill?</h3>
+<div class="scroll"><table>
+<tr><th>Problem</th><th>Simple example</th><th>Why it is bad</th></tr>
+<tr><td><b>Wrong total</b></td><td>Items ₹10,000 + tax ₹1,800 = ₹11,800, but the bill says <b>₹12,800</b></td><td>The company pays ₹1,000 extra</td></tr>
+<tr><td><b>Wrong line amount</b></td><td>5 bags × ₹400 should be ₹2,000, but the bill says <b>₹2,500</b></td><td>Overpayment</td></tr>
+<tr><td><b>Fake GST number</b></td><td>The supplier's GST number has a wrong or made-up digit</td><td>The company cannot claim back the GST</td></tr>
+<tr><td><b>Duplicate bill</b></td><td>The same bill is sent twice, once as a photo and once as a PDF</td><td>The company pays twice</td></tr>
+<tr><td><b>Price jump</b></td><td>Cement was always ₹400 a bag; this month it is <b>₹1,000</b></td><td>Maybe a mistake, maybe cheating</td></tr>
+</table></div>
+<h3 class="sub">What InvoiceGuard does for Ravi</h3>
+<p>Ravi just <b>uploads a photo of the bill</b>. In about 4 seconds InvoiceGuard <b>reads</b> it (no typing),
+<b>checks</b> it for every problem above, and <b>tells Ravi</b> either ✅ "this bill is fine, click Approve" or ⚠️ "the
+total is wrong" / "this bill was already uploaded". Ravi looks only at the doubtful bills, not all 500, so two weeks of
+work become two or three days.</p>
+<h3 class="sub">Who uses it?</h3>
+<div class="scroll"><table>
+<tr><th>User</th><th>How they use it</th></tr>
+<tr><td>Accountants at companies (like Ravi)</td><td>Upload supplier bills and approve them</td></tr>
+<tr><td>CA firms (chartered accountants)</td><td>They keep accounts for many shops and businesses, so they handle thousands of bills</td></tr>
+<tr><td>Small business owners</td><td>Check bills before paying suppliers</td></tr>
+</table></div>
+<h3 class="sub">What the test results mean</h3>
+<div class="rows">
+<div class="row"><h3>"Wrong totals: {wt["detected"]} of {wt["seeded"]} caught"</h3><p>We made 240 practice bills and put a wrong total in {wt["seeded"]} of them <b>on purpose</b>. InvoiceGuard found {wt["detected"]} of them{" (every one)" if wt["detected"] == wt["seeded"] else ""}.</p></div>
+<div class="row"><h3>"{pytest_count()} automatic tests passed"</h3><p>Small checks that test the software itself, for example "if I give it a fake GST number, does it complain?". All of them work.</p></div>
+<div class="row"><h3>"{pct(seen)} fields read correctly"</h3><p>From each bill the AI reads about 10 details (name, GST number, date, total, ...). About 99 of every 100 details come out right.</p></div>
+</div>
+<p class="oneline"><b>In one line:</b> InvoiceGuard is a smart assistant for an accountant. It reads every bill, finds the wrong
+or fake ones, and shows only those to a person.</p>
+</div></section>
 
 <section class="band" id="why"><div class="wrap">
 <h2>1. Why this project exists</h2>

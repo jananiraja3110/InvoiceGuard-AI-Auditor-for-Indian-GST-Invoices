@@ -53,3 +53,5 @@ figcaption{font-size:14.5px;color:var(--muted);padding:8px 2px 0}
 .k{display:inline-block;margin:4px 12px 0 0;white-space:nowrap}
 .k::before{content:"";display:inline-block;width:12px;height:12px;border:3px solid var(--c);border-radius:3px;margin-right:6px;vertical-align:-2px}
 @media print{nav.links{display:none}.band{break-inside:avoid-page}}
+.story{background:var(--soft)}
+.oneline{font-size:18px;border-left:4px solid var(--acc);padding:6px 0 6px 14px;margin-top:22px}
