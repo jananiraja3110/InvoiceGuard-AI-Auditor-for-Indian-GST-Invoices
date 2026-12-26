@@ -8,8 +8,9 @@ from invoiceguard.ui.common import FIELD_LABELS, model_available, store, thresho
 from invoiceguard.validation.gstin import is_valid_gstin
 
 cur = store().settings()
+left, right = st.columns([1.1, 1])
 
-with st.form("settings_form"):
+with left, st.form("settings_form"):
     st.markdown("**Your company**")
     name = st.text_input("Company name", value=cur["company_name"], max_chars=100)
     gstin = st.text_input("Company GSTIN", value=cur["company_gstin"], max_chars=15,
@@ -23,7 +24,7 @@ with st.form("settings_form"):
 if saved:
     g = normalize_gstin(gstin)[0] if gstin.strip() else ""
     if gstin.strip() and not is_valid_gstin(g):
-        st.error("That GSTIN is not valid. Check the 15 characters and try again.", icon=":material/error:")
+        left.error("That GSTIN is not valid. Check the 15 characters and try again.", icon=":material/error:")
     else:
         store().set_setting("company_name", name.strip())
         store().set_setting("company_gstin", g or "")
@@ -32,7 +33,7 @@ if saved:
         st.rerun()
 
 t = thresholds()
-with st.expander("How the AI decides what needs review", icon=":material/psychology:"):
+with right.card("How the AI decides what needs review", icon=":material/psychology:", height="content"):
     reader = "the fine-tuned LayoutLMv3 model" if model_available() else "basic keyword rules (no model found)"
     st.markdown(f"Invoices are read by **{reader}**. A field is sent to a person when the AI's confidence is "
                 "below its threshold (chosen on validation data), when it is missing, or when a check fails. Values "
@@ -42,7 +43,7 @@ with st.expander("How the AI decides what needs review", icon=":material/psychol
     st.dataframe(pd.DataFrame({"Field": list(th), "Threshold": list(th.values())}), hide_index=True,
                  alt="Confidence threshold for each field.")
 
-with st.expander("Backup", icon=":material/backup:"):
+with right.card("Backup", icon=":material/backup:", height="content"):
     db = Path(store().path)
     st.markdown(f"All data is stored on this computer in `{db.name}`. Download a copy now and then.")
     if db.exists():

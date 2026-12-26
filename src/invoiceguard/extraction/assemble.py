@@ -6,7 +6,9 @@ Shared by the fine-tuned model (labels from the network) and the oracle check (l
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
+from decimal import Decimal
 
 from invoiceguard.extraction.labels import HEADER_FIELDS, ITEM_FIELDS
 from invoiceguard.extraction.normalize import normalize_gstin, normalize_invoice_number, parse_amount, parse_date
@@ -84,6 +86,18 @@ def _field_conf(span: list[LabeledWord]) -> float:
     return round(min(w.prob * w.ocr_score for w in span), 4)
 
 
+def _numbers(cell: list[LabeledWord]) -> list[Decimal]:
+    """The separate numbers in one table cell, left to right: "124.17 1,241.70" is two numbers, "1 234.50" is one."""
+    groups: list[list[LabeledWord]] = []
+    for w in cell:
+        last = groups[-1][-1] if groups else None
+        if last and not re.search(r"\.\d\d$", last.text) and w.box[0] - last.box[2] < 1.5 * (w.box[3] - w.box[1]):
+            groups[-1].append(w)
+        else:
+            groups.append([w])
+    return [v for g in groups if (v := parse_amount(_text(g))) is not None]
+
+
 def assemble(words: list[LabeledWord], skew: float = 0.0) -> Invoice:
     inv = Invoice()
     conf: dict[str, float] = {}
@@ -119,12 +133,15 @@ def assemble(words: list[LabeledWord], skew: float = 0.0) -> Invoice:
             cells.setdefault(ITEM_FIELDS[w.label], []).append(w)
         if "amount" not in cells and "description" not in cells:
             continue
+        qty, rate, amount = (_numbers(cells.get(f, [])) for f in ("quantity", "unit_price", "amount"))
+        if len(rate) > 1 and not amount:  # two prices and no amount: the right-hand one is the amount
+            rate, amount = rate[:1], rate[1:]
         item = LineItem(
             description=_text(cells["description"]) if "description" in cells else None,
             hsn_sac="".join(w.text for w in cells["hsn_sac"]) if "hsn_sac" in cells else None,
-            quantity=parse_amount(_text(cells["quantity"])) if "quantity" in cells else None,
-            unit_price=parse_amount(_text(cells["unit_price"])) if "unit_price" in cells else None,
-            amount=parse_amount(_text(cells["amount"])) if "amount" in cells else None,
+            quantity=qty[0] if qty else None,
+            unit_price=rate[0] if rate else None,
+            amount=amount[-1] if amount else None,
         )
         conf[f"line_items[{len(inv.line_items)}]"] = min(_field_conf(c) for c in cells.values())
         inv.line_items.append(item)

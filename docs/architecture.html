@@ -105,7 +105,7 @@ footer{padding:26px max(5vw,16px) 40px;border-top:1px solid var(--line);color:va
 <div class="wrap">
 <h1>InvoiceGuard</h1>
 <p class="lead">InvoiceGuard reads GST invoices from Indian suppliers (PDFs, scans and phone photos), fills in the invoice data with a fine-tuned AI model, and checks it before anyone pays: the GST maths, both GSTINs, the e-invoice QR code, duplicate bills and sudden price jumps. A person then looks only at the fields the system is unsure about or has found a problem in.</p>
-<p class="status">Status, 25 Dec 2026: complete. Model v2 trained and in use, evaluation run, 128 tests passing, API and app (scan, review, payments, GST) tested live.</p>
+<p class="status">Status, 26 Dec 2026: complete. Model v2 trained and in use, evaluation run, 173 tests passing, API and app (scan, review, payments, GST) tested live.</p>
 
 <figure class="hero">
 <div class="scroll">
@@ -267,13 +267,13 @@ footer{padding:26px max(5vw,16px) 40px;border-top:1px solid var(--line);color:va
 <div class="row"><h3>Find the fields</h3><p>LayoutLMv3 uses three things at once: the words, where they sit on the page, and the page image. It labels each word as one of 15 field types, or as other. Header fields: supplier name, supplier GSTIN, buyer GSTIN, invoice number, date, taxable value, CGST, SGST, IGST and grand total. For each line: description, HSN/SAC, quantity, rate and amount.</p><p>Words next to each other join into one field, and words on the same row become one line item. Each field keeps the model's confidence. Then the values are cleaned: ₹ signs and commas in amounts, many date formats, and look-alike characters in a GSTIN (O for 0, I for 1). A GSTIN fix is kept only if the checksum then passes, and the reviewer is told (<code>OCR_REPAIRED</code>). If no trained model is installed, keyword rules do this step.</p></div>
 <div class="row"><h3>Check it</h3><p>The GST rules, the QR code, duplicates and price history. The full list is in the next section.</p></div>
 <div class="row"><h3>Decide</h3><p>The invoice needs a person if any field's confidence is below the threshold, a key field is missing (supplier GSTIN, invoice number, date or total), or any check finds a problem. A field's confidence is the weakest word's label probability multiplied by the OCR's own reading score, because the model alone stays sure even when OCR misread a character. Each field has its own threshold, chosen on the validation set so that at least 99.5% of the values above it are correct. A value that matches the e-invoice QR is accepted without this test. Only the flagged fields are marked for the reviewer.</p></div>
-<div class="row"><h3>Person reviews</h3><p>Every invoice is saved in SQLite as pending, with its findings and OCR text. The review screen shows the image next to an editable form. Saving runs every check again on the corrected values. Then the reviewer approves or rejects the invoice. Approved invoices download as CSV or Excel, and their prices become the history for later price checks. Rejected invoices never count.</p></div>
+<div class="row"><h3>Person reviews</h3><p>Every invoice is saved in SQLite as pending, with its findings and OCR text. The review screen shows the original next to the editable fields, with the model's confidence for each field, the checks that passed, failed or could not run, and a timeline of every step so far. Saving runs every check again on the corrected values. Then the reviewer approves or rejects the invoice. Approved invoices download as CSV or Excel, and their prices become the history for later price checks. Rejected invoices never count.</p></div>
 </div>
 </div></section>
 
 <section id="checks" class="band"><div class="wrap">
-<h2>Fourteen checks, each tied to the field it is about</h2>
-<p>An error is a clear problem; a warning needs a look. Every finding sends the invoice to a person and marks the field on the form.</p>
+<h2>Fifteen kinds of problems it can find, each tied to its field</h2>
+<p>An error is a clear problem; a warning needs a look. Every finding sends the invoice to a person and marks the field on the form. The review screen groups them into 13 checks, for example one for both kinds of duplicate.</p>
 <div class="scroll">
 <table>
 <thead><tr><th>Check</th><th>What it catches</th><th>Level</th></tr></thead>
@@ -292,6 +292,7 @@ footer{padding:26px max(5vw,16px) 40px;border-top:1px solid var(--line);color:va
 <tr><td><code>POSSIBLE_DUPLICATE</code></td><td>Same supplier, total and date as a saved invoice, but a different number</td><td class="warn">Warning</td></tr>
 <tr><td><code>PRICE_ANOMALY</code></td><td>A unit price is far from this supplier's past approved prices: at least 3 past prices, a robust z-score above 3.5 and a change of more than 25%</td><td class="warn">Warning</td></tr>
 <tr><td><code>PAGES_DISAGREE</code></td><td>Pages of one file show different invoice numbers or supplier GSTINs (maybe several invoices in one file)</td><td class="warn">Warning</td></tr>
+<tr><td><code>NOT_ADDRESSED_TO_US</code></td><td>The buyer GSTIN is not your company's GSTIN from Settings, so its tax credit cannot be claimed</td><td class="warn">Warning</td></tr>
 </tbody>
 </table>
 </div>
@@ -355,12 +356,13 @@ footer{padding:26px max(5vw,16px) 40px;border-top:1px solid var(--line);color:va
 <tr><td><code>GET /invoices/{id}</code></td><td>One invoice with its findings</td></tr>
 <tr><td><code>PUT /invoices/{id}</code></td><td>Saves corrections and runs every check again</td></tr>
 <tr><td><code>POST /invoices/{id}/approve</code><br><code>POST /invoices/{id}/reject</code></td><td>Approves or rejects the invoice</td></tr>
+<tr><td><code>GET /invoices/{id}/events</code></td><td>The activity log of one invoice, oldest first</td></tr>
 <tr><td><code>GET /export.csv</code><br><code>GET /export.xlsx</code></td><td>Approved invoices as CSV or Excel</td></tr>
 <tr><td><code>POST /validate</code></td><td>Runs the GST checks on invoice data sent as JSON, without an image</td></tr>
 </tbody>
 </table>
 </div>
-<p class="note">The web app has two tabs. “Upload and review” shows the invoice image next to an editable form, with the flagged fields marked. “All invoices” lists every invoice by status and downloads the approved ones.</p>
+<p class="note">The web app has eight pages: dashboard, scan invoice, review queue, all invoices, payments, suppliers, GST summary and settings. The API also has endpoints for payments, supplier totals, the GST summary and settings; <code>/docs</code> on the running service lists them all.</p>
 </div></section>
 
 <section id="code" class="band"><div class="wrap">
@@ -369,7 +371,7 @@ footer{padding:26px max(5vw,16px) 40px;border-top:1px solid var(--line);color:va
 <table>
 <thead><tr><th>Path</th><th>Job</th></tr></thead>
 <tbody>
-<tr><td><code>src/invoiceguard/ocr.py</code></td><td>Opens a PDF or image, runs OCR, returns words with boxes and the page tilt</td></tr>
+<tr><td><code>src/invoiceguard/ocr.py</code></td><td>Opens a PDF or image, zooms in on the page in a webcam picture, runs OCR, returns words with boxes and the page tilt</td></tr>
 <tr><td><code>extraction/layoutlm.py</code></td><td>The LayoutLMv3 model: labels words on the GPU (fp16)</td></tr>
 <tr><td><code>extraction/assemble.py</code></td><td>Turns labelled words into fields, table rows and confidences</td></tr>
 <tr><td><code>extraction/normalize.py</code></td><td>Cleans amounts, dates and invoice numbers; repairs GSTINs</td></tr>
@@ -377,10 +379,12 @@ footer{padding:26px max(5vw,16px) 40px;border-top:1px solid var(--line);color:va
 <tr><td><code>extraction/llm.py</code></td><td>Optional comparison with Claude (written, not run)</td></tr>
 <tr><td><code>validation/</code></td><td>GSTIN checksum, GST maths, e-invoice QR reading and cross-check</td></tr>
 <tr><td><code>detection/</code></td><td>Duplicate matching and price-jump detection</td></tr>
-<tr><td><code>storage.py</code></td><td>SQLite store, status changes, CSV and Excel export</td></tr>
+<tr><td><code>checks.py</code></td><td>Says which checks ran and how each one ended, for “8 of 10 passed”</td></tr>
+<tr><td><code>storage.py</code></td><td>SQLite store: invoices, original files, payments, activity log; CSV and Excel export</td></tr>
 <tr><td><code>review.py</code></td><td>Decides which fields a person must check (per-field thresholds)</td></tr>
 <tr><td><code>pipeline.py</code></td><td>Runs the steps in order and decides what needs a person</td></tr>
-<tr><td><code>api/main.py</code>, <code>ui/app.py</code></td><td>The FastAPI service and the Streamlit review app</td></tr>
+<tr><td><code>api/main.py</code></td><td>The FastAPI service</td></tr>
+<tr><td><code>ui/</code></td><td>The Streamlit app: <code>app.py</code> (menu and top bar), <code>app_pages/</code> (eight pages), <code>workspace.py</code> (review screen), <code>look.py</code> and <code>assets/style.css</code> (design)</td></tr>
 <tr><td><code>synth/</code></td><td>The invoice generator: layouts, photo damage, planted errors</td></tr>
 <tr><td><code>scripts/</code></td><td>Make the data, OCR and label it, train, evaluate, make demo samples</td></tr>
 <tr><td><code>tests/</code></td><td>Automated tests (pytest)</td></tr>

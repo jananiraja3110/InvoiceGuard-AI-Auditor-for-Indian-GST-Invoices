@@ -12,12 +12,19 @@ _DATE_FORMATS = ["%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%Y-%m-%d", "%d-%b-%Y", "%d
                  "%d-%m-%y", "%d-%B-%Y", "%d %B %Y"]
 
 
+# A run of letters with at least one letter that OCR does not confuse with a digit: "Nos", "PCS", "KGS", but not "OO".
+_UNIT = re.compile(r"[A-Za-z]*[A-HJ-NP-RT-Za-kmnp-z][A-Za-z]*\.?")
+
+
 def parse_amount(text: str | None) -> Decimal | None:
     if not text:
         return None
     s = text.replace("Rs.", "").replace("Rs", "").replace("₹", "").replace("INR", "")
+    s = _UNIT.sub(" ", s)  # "10 Nos" is 10, not 100
+    if re.search(r"\d\.\d\d\s+[^\s\d]*\d", s):  # "124.17 1,241.70" is two numbers, not one long number
+        return None
     s = s.translate(str.maketrans({"O": "0", "o": "0", "l": "1", "I": "1", "S": "5"})) if re.search(r"\d", s) else s
-    s = re.sub(r"[^\d.\-]", "", s)
+    s = re.sub(r"[^\d.\-]", "", s).rstrip("-")  # "500/-" is the usual way to end an amount in India
     if not re.search(r"\d", s):
         return None
     if s.count(".") > 1:  # "1.234.56" -> keep last dot as decimal point

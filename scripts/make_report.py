@@ -29,10 +29,13 @@ CAM = load(R / "camera_simulation.json") or {}  # scripts/camera_simulation.py
 
 
 def _cam(h: str) -> str:
-    """Fields read the same as from the full-size file, summed over the camera-test samples."""
-    pairs = [r[h]["fields_same_as_full_size"].split("/") for r in CAM.values() if h in r]
-    same, total = sum(int(a) for a, _ in pairs), sum(int(b) for _, b in pairs)
-    return f"{same} of {total}" if total else "(not measured)"
+    """Fields and item lines read the same as from the full-size file, summed over the camera-test samples."""
+    out = []
+    for key, name in (("fields_same_as_full_size", "fields"), ("item_lines_same_as_full_size", "item lines")):
+        pairs = [r[h][key].split("/") for r in CAM.values() if key in r.get(h, {})]
+        same, total = sum(int(a) for a, _ in pairs), sum(int(b) for _, b in pairs)
+        out.append(f"{same} of {total} {name}" if total else f"(not measured) {name}")
+    return " and ".join(out)
 
 
 cam = {h: _cam(h) for h in ("480p", "720p", "1080p")}
@@ -228,7 +231,7 @@ clients, and accounts-payable teams in larger companies.</p>
 <li><b>Read.</b> OCR (text recognition) turns the picture into words and remembers where each word is on the page.</li>
 <li><b>Understand.</b> The AI model looks at each word, its position and the image, and decides what it is: supplier
 name, GSTIN, invoice number, date, item, amount, tax, total.</li>
-<li><b>Check.</b> 15 checks: do the line amounts add up, is CGST+SGST or IGST used correctly, is the GSTIN valid
+<li><b>Check.</b> 13 checks that can find 15 kinds of problems: do the line amounts add up, is CGST+SGST or IGST used correctly, is the GSTIN valid
 (including its check digit), does the e-invoice QR code agree, is this a duplicate, is a price unusually high, is the
 bill addressed to your company?</li>
 <li><b>Decide.</b> Fields the AI is sure about and that pass every check are accepted. Anything doubtful is sent to a
@@ -336,8 +339,8 @@ The rule for keeping v2 was set <i>before</i> training: its validation score had
 <h2>8. How we tested it</h2>
 <div class="rows">
 <div class="row"><h3>Automatic tests</h3><p><b>{esc(PYTEST or 'not recorded')}</b>. They check GSTIN check digits, amount
-rules, reading of Indian number formats, duplicate and price checks, QR decoding, the database, the API, every
-screen of the app, review routing, multi-page PDFs, payments, supplier totals, overdue ageing and the GST summary. Run with <code>.venv\\Scripts\\python -m pytest</code>.</p></div>
+rules, reading of Indian number formats ("5,000/-", "10 Nos"), zooming in on webcam pictures, duplicate and price checks, QR decoding, the database, the API, every
+screen of the app, the activity log, review routing, multi-page PDFs, payments, supplier totals, overdue ageing and the GST summary. Run with <code>.venv\\Scripts\\python -m pytest</code>.</p></div>
 <div class="row"><h3>Accuracy tests</h3><p>The model reads every test invoice and each field is compared with the true
 answer. We compare against simple keyword rules and against the "oracle", which is the best any reader could do with
 the same OCR text. Run with <code>scripts/evaluate.py</code>.</p></div>
@@ -394,10 +397,15 @@ Checks: a few milliseconds. About 4 seconds per invoice in total.</p>
 <p>Try the files in <code>samples\\</code>: <code>03_wrong_total.jpg</code> shows a wrong total, <code>04_invalid_gstin.png</code>
 a fake GSTIN, and uploading <code>01</code> then <code>06</code> shows duplicate detection.</p>
 <h3 class="sub">The screens of the app</h3>
+<figure>{img('app_review.jpg', 'The review screen of the app')}<figcaption><b>Review.</b> Left: the original bill. Middle: what the AI
+read, how sure it is, and what is wrong. Right: which checks passed, and everything that happened to this bill. Bottom: write a
+note, then reject, save or approve. (A sample invoice with a wrong total.)</figcaption></figure>
+<figure style="margin:18px 0 22px">{img('app_dashboard.jpg', 'The dashboard of the app')}<figcaption><b>Dashboard.</b> What is waiting, what the
+company owes, what is late, and the latest activity. (Made from the sample invoices.)</figcaption></figure>
 <div class="scroll"><table><tr><th>Screen</th><th>What you do there</th></tr>
-<tr><td>Dashboard</td><td>See bills waiting for review, money owed, overdue amounts and charts by supplier</td></tr>
-<tr><td>Scan invoice</td><td>Upload PDFs or photos, or take a picture with the camera; see the AI's findings and fix values</td></tr>
-<tr><td>Review queue</td><td>Check doubtful bills next to the original picture (every page of a PDF), then approve or reject</td></tr>
+<tr><td>Dashboard</td><td>See bills waiting for review, money owed, overdue amounts, charts by supplier and the latest activity</td></tr>
+<tr><td>Scan invoice</td><td>Upload PDFs or photos, take a picture with the camera, or try a sample bill; see the AI's findings and fix values</td></tr>
+<tr><td>Review queue</td><td>Check bills next to the original picture (zoom, every page of a PDF), see how sure the AI is and which checks passed, add a note, then approve or reject</td></tr>
 <tr><td>All invoices</td><td>Search and filter every bill, open the original file, move a bill back to review, export to Excel or CSV, delete</td></tr>
 <tr><td>Payments</td><td>Total owed to each supplier, unpaid bills by due date, record a payment (one bill or all bills of a supplier), payment history, undo</td></tr>
 <tr><td>Suppliers</td><td>Spend per supplier, problems found, duplicates caught, prices charged over time</td></tr>
@@ -406,7 +414,7 @@ a fake GSTIN, and uploading <code>01</code> then <code>06</code> shows duplicate
 </table></div>
 <p class="note">The camera works when the app is opened on the same computer (localhost) or over HTTPS. On a phone, the
 upload button also offers the camera. Camera quality matters: in a test with webcam-sized pictures of 4 sample invoices,
-a Full HD (1080p) picture gave the same values as the original file for {cam['1080p']} fields, 720p for {cam['720p']},
+a Full HD (1080p) picture gave the same values as the original file for {cam['1080p']}, 720p for {cam['720p']},
 and 480p for only {cam['480p']}. With a small laptop camera, take the photo with a phone and upload it.</p>
 </div></section>
 

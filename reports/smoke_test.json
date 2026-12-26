@@ -1,6 +1,6 @@
 {
   "model": "models/layoutlmv3-invoice",
-  "time": "2026-12-25 13:57",
+  "time": "2026-12-26 12:21",
   "api": {
     "health": {
       "status": "ok",
@@ -14,7 +14,7 @@
         "qr": "absent",
         "needs_review": false,
         "review_fields": [],
-        "seconds": 6.756,
+        "seconds": 6.716,
         "expected": "no errors",
         "passed": true
       },
@@ -24,7 +24,7 @@
         "qr": "decoded",
         "needs_review": false,
         "review_fields": [],
-        "seconds": 4.673,
+        "seconds": 4.524,
         "expected": "no errors",
         "passed": true
       },
@@ -41,7 +41,7 @@
           "igst",
           "taxable_value"
         ],
-        "seconds": 4.002,
+        "seconds": 3.994,
         "expected": [
           "TOTAL_MISMATCH"
         ],
@@ -58,7 +58,7 @@
           "invoice_number",
           "vendor_gstin"
         ],
-        "seconds": 4.087,
+        "seconds": 4.111,
         "expected": [
           "INVALID_GSTIN"
         ],
@@ -74,7 +74,7 @@
         "review_fields": [
           "vendor_gstin"
         ],
-        "seconds": 4.344,
+        "seconds": 4.256,
         "expected": "report only",
         "passed": true
       },
@@ -86,7 +86,7 @@
         "qr": "absent",
         "needs_review": true,
         "review_fields": [],
-        "seconds": 5.944,
+        "seconds": 5.99,
         "expected": [
           "DUPLICATE"
         ],

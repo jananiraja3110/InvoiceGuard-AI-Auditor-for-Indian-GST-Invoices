@@ -1,7 +1,7 @@
 # InvoiceGuard: project review
 
-Status on 25 Dec 2026: complete. Model v2 is trained and in use, both models were evaluated on the same test data,
-128 tests pass, lint is clean, and the live smoke test (API + app + six sample files) passes.
+Status on 26 Dec 2026: complete. Model v2 is trained and in use, both models were evaluated on the same test data,
+173 tests pass, lint is clean, and the live smoke test (API + app + six sample files) passes.
 A plain-language report with images of every layout is in [project_report.html](project_report.html).
 
 ## What was built
@@ -12,7 +12,10 @@ A plain-language report with images of every layout is in [project_report.html](
 - A fine-tuned LayoutLMv3-base token classifier (16 labels) trained on the laptop GPU, and a keyword-rules baseline.
 - GST validation (GSTIN checksum, line and total arithmetic, CGST/SGST/IGST rules), an e-invoice QR cross-check,
   duplicate detection and price-anomaly detection.
-- Confidence-based review routing, a SQLite store, a FastAPI service, a Streamlit review UI, CSV/Excel export and a Dockerfile.
+- Confidence-based review routing, a SQLite store, a FastAPI service, CSV/Excel export and a Dockerfile.
+- A Streamlit app with eight pages (dashboard, scan, review, all invoices, payments, suppliers, GST summary, settings) in one
+  dark teal design. The review screen shows the original, the fields with the AI's confidence, which checks ran and how they
+  ended, and an activity log of every step.
 - Multi-page PDFs (up to 10 pages) are read as one invoice.
 - `scripts/evaluate.py` (accuracy and audit), `scripts/smoke_test.py` (live app test) and `scripts/make_report.py` (HTML report).
 
@@ -54,6 +57,18 @@ A plain-language report with images of every layout is in [project_report.html](
 5. Earlier bugs: random bank numbers from Python's `hash()`, merged OCR tokens (`GSTIN:08…`), dates lost in label
    alignment, `0`/`O` in GSTIN check characters, QR codes not decoding on clean renders, wrong audit ground truth for
    recurring copies of erroneous invoices, OCR thread oversubscription.
+6. **Item lines were wrong in webcam pictures** (Full HD: 4 of 18 lines right on four sample invoices).
+   - Cause: a webcam picture is wide, so an upright page fills only its middle. The model also uses positions, and took
+     the amount column for the price. The first camera test compared only the header fields, so it did not show this.
+   - Fix: the page is found by its text, cut out and enlarged before it is read. Now 18 of 18 lines and 31 of 31 header
+     fields are the same as from the full-size file. Upright pages are read as before: old and new code gave the same
+     result on all 740 stored validation, test and audit pages, so the numbers above did not change
+     (measurements for points 6 and 8: `reports/webcam_and_speed.json`).
+7. **Amounts as people write them in India were misread:** "10 Nos" as 100, "5 PCS" as 55, "500/-" not at all. The
+   generator never prints them, so no accuracy test showed it. Units and "/-" are now left out, and two numbers in one
+   cell are never joined into one.
+8. **The same page took 4 seconds or 45.** Windows can move a program without a window to the slow cores of newer Intel
+   processors, where the OCR threads wait for each other. The app now asks for normal speed for its own process.
 
 ## Weak points (honest)
 
@@ -63,6 +78,8 @@ A plain-language report with images of every layout is in [project_report.html](
   one when a QR is printed. Only 10% (T6) and 48% (T7 photo) of unseen-layout invoices have every header field right.
 - **T6 is only partly blind for v2,** because TR was added after seeing v1 fail on T6. T7 is the honest number.
 - **Auto-accept accuracy on T6 photos is 97.7%,** below the 99.5% target set on seen layouts.
+- **A webcam below Full HD is not good enough:** at 720p only 6 of 18 item lines and 28 of 31 header fields were right.
+  The app warns about it. The camera was tested with simulated webcam pictures, not with a real camera.
 - **Synthetic data only:** `data/real_test/` is empty. Accuracy on real invoices is unknown and will be lower.
 - **Not done:**
   - QR signature verification.

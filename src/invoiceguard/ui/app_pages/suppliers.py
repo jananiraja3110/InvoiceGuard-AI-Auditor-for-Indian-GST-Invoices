@@ -5,7 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from invoiceguard.payables import supplier_keys
-from invoiceguard.ui.common import STATUS_BADGE, date_col, empty_state, fmt_date, inr, money_col, store
+from invoiceguard.ui.common import STATUS_BADGE, amount, date_col, empty_state, money_col, rupees, status_column, store
 
 rows = store().list()
 if not rows:
@@ -34,29 +34,29 @@ for key, rs in groups.items():
                     "Duplicates caught": sum(bool(r["result"].get("duplicates")) for r in rs),
                     "Last invoice": max(dates) if dates else None})
 df = pd.DataFrame(summary).sort_values("Approved spend", ascending=False)
-st.dataframe(df.drop(columns="key"), hide_index=True, width="stretch", alt="Suppliers with spend and problems found.",
-             placeholder="-", column_config={"Approved spend": money_col("Approved spend"), "Last invoice": date_col("Last invoice")})
+with st.card("All suppliers", icon=":material/storefront:"):
+    st.dataframe(rupees(df.drop(columns="key"), "Approved spend"), hide_index=True, width="stretch", alt="Suppliers with spend and problems found.",
+                 placeholder="-", column_config={"Approved spend": money_col("Approved spend"), "Last invoice": date_col("Last invoice")})
 
 labels = {f"{s['Supplier']} ({s['GSTIN']})": s["key"] for s in df.to_dict("records")}
 pick = st.selectbox("Supplier details", list(labels), key="supplier_pick")
 rs = groups[labels[pick]]
 
 c1, c2 = st.columns(2)
-with c1.container(border=True):
-    st.markdown("**Invoices**")
-    st.dataframe(pd.DataFrame([{"#": r["id"], "Invoice no.": r["invoice"].invoice_number,
-                                "Date": fmt_date(r["invoice"].invoice_date), "Total": inr(r["invoice"].grand_total),
-                                "Status": STATUS_BADGE[r["status"]][0],
+with c1.card("Invoices", icon=":material/receipt_long:"):
+    st.dataframe(rupees(pd.DataFrame([{"#": r["id"], "Invoice no.": r["invoice"].invoice_number,
+                                "Date": r["invoice"].invoice_date, "Total": amount(r),
+                                "Status": [STATUS_BADGE[r["status"]][0]],
                                 "Payment": r["payment_status"].capitalize() if r["status"] == "approved" else "-"}
-                               for r in rs]), hide_index=True, width="stretch", alt=f"Invoices from {pick}.", placeholder="-")
-with c2.container(border=True):
-    st.markdown("**Prices charged** (approved invoices)")
+                               for r in rs]), "Total"), hide_index=True, width="stretch", alt=f"Invoices from {pick}.", placeholder="-",
+                 column_config={"Date": date_col("Date"), "Total": money_col("Total"), "Status": status_column()})
+with c2.card("Prices charged", icon=":material/sell:", caption="From approved invoices"):
     prices = [{"Item": it.description, "Date": r["invoice"].invoice_date, "Rate": float(it.unit_price)}
               for r in rs if r["status"] == "approved" for it in r["invoice"].line_items
               if it.description and it.unit_price is not None]
     if prices:
         pdf = pd.DataFrame(prices).sort_values(["Item", "Date"])
-        st.dataframe(pdf, hide_index=True, width="stretch", alt=f"Unit prices charged by {pick} over time.",
+        st.dataframe(rupees(pdf, "Rate"), hide_index=True, width="stretch", alt=f"Unit prices charged by {pick} over time.",
                      placeholder="-", column_config={"Rate": money_col("Rate"), "Date": date_col("Date")})
         st.caption("InvoiceGuard warns you when a new invoice charges much more than these past prices.")
     else:

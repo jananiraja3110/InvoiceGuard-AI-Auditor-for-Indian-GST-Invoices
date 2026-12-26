@@ -4,6 +4,7 @@ Run: python scripts/camera_simulation.py   (writes reports/camera_simulation.jso
 
 A landscape 16:9 frame of the given height, a grey desk background, the page scaled to fill 95% of the frame height,
 saved as JPEG quality 85 (what a browser camera capture produces). The reference is the result on the original file.
+An item line counts as the same only if description, HSN, quantity, rate and amount are all the same.
 """
 import json
 import sys
@@ -12,6 +13,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from invoiceguard.extraction.normalize import compact
 from invoiceguard.pipeline import AuditPipeline
 from invoiceguard.schemas import HEADER_FIELD_NAMES
 
@@ -30,13 +32,18 @@ def values(res):
     return {f: (str(getattr(inv, f)) if getattr(inv, f) is not None else None) for f in fields}
 
 
+def item(i):
+    return compact(i.description), i.hsn_sac, i.quantity, i.unit_price, i.amount
+
+
 out = {}
 for name in SAMPLES:
     src = root / "samples" / name
     ref = p.process_file(src, save=False)
     ref_vals = values(ref)
     page = Image.open(src).convert("RGB")
-    row = {"reference_page_px": list(page.size), "reference_issues": [i.code for i in ref.issues]}
+    ref_items = [item(i) for i in ref.invoice.line_items]
+    row = {"reference_page_px": list(page.size), "reference_issues": [i.code for i in ref.issues], "reference_qr": ref.qr_status}
     for h in HEIGHTS:
         w = round(h * 16 / 9)
         frame = Image.new("RGB", (w, h), (120, 120, 118))
@@ -51,8 +58,9 @@ for name in SAMPLES:
         total = sum(ref_vals[k] is not None for k in fields)
         row[f"{h}p"] = {"fields_same_as_full_size": f"{same}/{total}",
                         "differs": [k for k in fields if ref_vals[k] is not None and v[k] != ref_vals[k]],
+                        "item_lines_same_as_full_size": f"{sum(i in ref_items for i in map(item, res.invoice.line_items))}/{len(ref_items)}",
                         "issues": [i.code for i in res.issues], "review_fields": len(res.review_fields),
-                        "page_height_px": ph}
+                        "qr": res.qr_status, "page_height_px": ph, "seconds": res.timings["total_s"]}
     out[name] = row
     print(name, json.dumps(row), flush=True)
 

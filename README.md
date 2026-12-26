@@ -4,6 +4,8 @@
 
 It is an audit and data-entry assistant. It does not file GST returns or give tax advice.
 
+![The review screen: the original invoice, the fields the AI read with its confidence, the checks, the activity timeline and the action bar](docs/img/app_review.jpg)
+
 See [docs/project_report.html](docs/project_report.html) for a plain-language report with images of every layout, all
 tests and all results, and [docs/architecture.html](docs/architecture.html) for a diagram of the whole workflow (open them in a browser).
 
@@ -41,9 +43,9 @@ The first design (one threshold on label probability) sent 100% of invoices to r
 
 **Audit stream** (240 photo invoices, end to end): wrong grand totals caught 19/19, wrong line amounts 12/12, invalid GSTINs 10/12; false alarms on 6.1% of clean invoices (v1: 9.1%). E-invoice QR decoded on 74/74 photos. Duplicates: 100% precision, 100% recall, 0 of 8 recurring look-alikes flagged (MiniLM embedding baseline: 60% / 43%, 3 of 8 flagged). Price jumps: robust median/MAD rule 100% precision, 92.3% recall (IsolationForest: 21.8% precision).
 
-**Speed:** OCR 3.6 s per page (CPU); LayoutLMv3 0.14 s per page (RTX 3050 laptop GPU).
+**Speed:** OCR 3.6 s per page (CPU); LayoutLMv3 0.14 s per page (RTX 3050 laptop GPU). On Windows the app asks for normal speed for its own process (`full_speed` in `ocr.py`), because Windows can move a program without a window to the slow cores: there one page took 22 to 45 s (`reports/webcam_and_speed.json`).
 
-**Tests:** 128 automatic tests pass (`pytest`); the live smoke test (`scripts/smoke_test.py`) starts the API and the UI, uploads the six samples and checks every expected finding.
+**Tests:** 173 automatic tests pass (`pytest`); the live smoke test (`scripts/smoke_test.py`) starts the API and the UI, uploads the six samples and checks every expected finding.
 
 ## How it works
 
@@ -129,12 +131,16 @@ curl -F "file=@samples/03_wrong_total.jpg" http://localhost:8000/extract
 
 ## The app
 
+![The dashboard with money owed, charts, latest invoices and recent activity](docs/img/app_dashboard.jpg)
+
+Both pictures show the synthetic invoices from `samples/`.
+
 | Page | What it does |
 |---|---|
-| Dashboard | Invoices waiting for review, unpaid, overdue, due in 7 days, paid this month; unpaid by supplier and ageing charts |
-| Scan invoice | Upload PDFs/photos (several at once) or take a photo with the camera; findings and the review form for each |
-| Review queue | Pending invoices oldest first, with the original next to the editable fields; approve, save or reject; rejected ones can be moved back |
-| All invoices | Search and filter by status and payment, open and download the original, export approved invoices to Excel/CSV, delete with confirmation |
+| Dashboard | Invoices waiting for review, unpaid, overdue, due in 7 days, paid this month; unpaid by supplier and ageing charts; how many invoices are clean; latest invoices and recent activity |
+| Scan invoice | Upload PDFs/photos (several at once), take a photo with the camera, or try one of the sample invoices. One file opens in the full review screen; several files show one line each |
+| Review queue | Pending invoices oldest first: the original (zoom, pages, download) next to the editable fields with the AI's confidence for each, the checks that passed, failed or could not run, the activity timeline and an internal note; reject, save, or save and approve. Rejected ones can be moved back |
+| All invoices | Search and filter by status and payment, open any invoice in the same screen (read-only), export approved invoices to Excel/CSV, delete with confirmation |
 | Payments | Owed per supplier, unpaid invoices by due date, record a payment (date, mode, UTR/cheque reference) for one invoice or all of a supplier's, change due dates, payment history with undo, CSV downloads |
 | Suppliers | Spend, invoices, problems and duplicates per supplier; unit prices charged over time |
 | GST summary | Taxable value, CGST, SGST, IGST per invoice month for approved invoices, to match with GSTR-2B |
@@ -142,7 +148,13 @@ curl -F "file=@samples/03_wrong_total.jpg" http://localhost:8000/extract
 
 Only approved invoices count as payable. Pending invoices are shown as "waiting for review" and rejected ones are never counted. Approving an invoice that still has an error (wrong total, duplicate, invalid GSTIN, ...) needs an explicit "Approve anyway" tick, and an approved invoice can be moved back to review (this clears its payment). Due dates are the invoice date plus the payment terms (30 days by default); they follow a corrected invoice date and can be changed per invoice.
 
-**Camera.** Browsers allow the camera only on `localhost` or over HTTPS; on a phone the upload button also offers the camera. The app asks for 1080p and warns when a picture is smaller. In a simulated test (`scripts/camera_simulation.py`: 4 sample invoices placed in webcam-sized frames), 1080p pictures gave the same values as the full-size files for 31 of 31 fields, 720p for 27 of 31 and 480p for 6 of 31 (`reports/camera_simulation.json`). Real webcams also blur and catch glare, so with a small laptop camera a phone photo is the better choice.
+**Checks and confidence.** "8/10 passed" counts only checks that really ran; for example, the QR check does not count when the page has no QR code (`checks.py`). The percentages are the AI's own scores. After a person saves the values they read "Checked" instead.
+
+**Activity log.** Each step is stored with its time: checked, corrected (old and new value), approved, rejected, moved back, paid, due date changed, note. Invoices stored before this log existed say so instead of showing made-up times.
+
+**Look.** One dark teal theme for all pages. Colours, font and chart colours are in `.streamlit/config.toml`; panels, gradients and rings are in `ui/assets/style.css`. It needs Streamlit 1.69 or newer.
+
+**Camera.** Browsers allow the camera only on `localhost` or over HTTPS; on a phone the upload button also offers the camera. The app asks for 1080p and warns when a picture is smaller. A webcam picture is wide, so an upright page fills only its middle; the app finds the page, cuts it out and enlarges it before reading (`zoom_to_page` in `ocr.py`). In a simulated test (`scripts/camera_simulation.py`: 4 sample invoices placed in webcam-sized frames), 1080p pictures gave the same values as the full-size files for 31 of 31 header fields and 18 of 18 item lines, 720p for 28 of 31 and 6 of 18, and 480p for 5 of 31 and 0 of 18 (`reports/camera_simulation.json`). Real webcams also blur and catch glare, so with a small laptop camera a phone photo is the better choice.
 
 ## API
 
@@ -155,6 +167,7 @@ Only approved invoices count as payable. Pending invoices are shown as "waiting 
 | PUT | `/invoices/{id}` | Save reviewer corrections. Every check runs again |
 | POST | `/invoices/{id}/approve` · `/reject` | Set the review status |
 | GET | `/invoices/{id}/document` | The original uploaded file |
+| GET | `/invoices/{id}/events` | The activity log of an invoice, oldest first |
 | DELETE | `/invoices/{id}` | Delete an invoice and its file |
 | POST | `/invoices/{id}/pay` | Record payment of an approved invoice: `paid_on`, `mode` (NEFT, RTGS, IMPS, UPI, Cheque, Cash, Other), `reference` |
 | POST | `/invoices/{id}/unpay` | Undo a recorded payment |
@@ -192,17 +205,20 @@ Splits: train 600, train_extra (TR) 600, val 100, test seen-layout clean 80 / ph
 
 ```
 src/invoiceguard/
-  ocr.py              PDF/image -> words with boxes (PyMuPDF or RapidOCR), skew estimate
+  ocr.py              PDF/image -> words with boxes (PyMuPDF or RapidOCR), skew estimate, zoom to the page in webcam pictures
   extraction/         labels, LayoutLMv3 extractor, span/row assembly, normalisation, rules and LLM baselines
   validation/         GSTIN checksum, totals and GST rules, e-invoice QR decode + cross-check
   detection/          duplicate detection, price-anomaly detection
   pipeline.py         one invoice end to end: OCR -> extract -> checks -> review fields -> store
-  storage.py          SQLite store (invoices, original files, payments, settings), CSV/Excel export
+  checks.py           which checks ran and how each one ended ("8 of 10 passed")
+  storage.py          SQLite store (invoices, original files, payments, activity log, settings), CSV/Excel export
   payables.py         owed per supplier, overdue ageing, monthly GST summary
   api/main.py         FastAPI service
   ui/app.py           Streamlit app entry point and navigation
   ui/app_pages/       dashboard, scan, review, invoices, payments, suppliers, gst, settings
-  ui/common.py        shared pieces: cached pipeline, ₹ formatting, review form, payment dialogs
+  ui/workspace.py     the review screen: document, fields, checks, timeline, action bar
+  ui/look.py          small HTML pieces (rings, timeline, labels); ui/assets/ has style.css and the logo
+  ui/common.py        shared pieces: cached pipeline, ₹ formatting, uploads, payment dialogs
   synth/              synthetic invoice generator (layouts, degradation, QR, seeded errors)
 scripts/              generate_data, generate_extra, build_dataset, train_layoutlm, evaluate, smoke_test, make_report, make_samples
 tests/                pytest suite

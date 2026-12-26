@@ -1,0 +1,57 @@
+{
+  "date": "2026-12-26",
+  "what": "Measurements behind two fixes: reading webcam pictures, and pages that suddenly took 20 to 45 seconds.",
+  "same_results_on_stored_pages": {
+    "how": "Old code (commit f201298) and new code on the same stored OCR words of every validation, test and audit page; the complete invoice was compared.",
+    "pages": 740,
+    "pages_with_a_different_result": {
+      "oracle": 0,
+      "rules": 0,
+      "model": 0
+    }
+  },
+  "webcam_item_lines_before_the_fix": {
+    "how": "Full HD webcam frame of scripts/camera_simulation.py, read with the old code; a line counts only if all its values equal the full-size file. After the fix: camera_simulation.json.",
+    "01_clean_invoice.png": "1/5",
+    "02_phone_photo_with_qr.jpg": "0/3",
+    "03_wrong_total.jpg": "0/5",
+    "05_unseen_layout.jpg": "3/5",
+    "total": "4/18"
+  },
+  "ocr_seconds_for_one_page": {
+    "how": "samples/01_clean_invoice.png, same laptop (Intel i5-13450HX, 6 fast and 4 slow cores), charging, processor at about 60% of its base clock; measured within half an hour.",
+    "windows_decides": {
+      "default_threads": [
+        44.9
+      ],
+      "6_threads": [
+        31.5,
+        31.1,
+        28.7,
+        24.7
+      ],
+      "6_threads_no_spinning": [
+        21.8
+      ],
+      "6_threads_when_windows_left_it_on_fast_cores": [
+        2.6,
+        2.6
+      ]
+    },
+    "normal_speed_requested": {
+      "6_threads": [
+        4.8,
+        2.3
+      ],
+      "6_threads_no_spinning": [
+        4.9,
+        2.3
+      ],
+      "the_app_itself_samples_01_03_05": [
+        5.9,
+        3.7,
+        3.9
+      ]
+    }
+  }
+}

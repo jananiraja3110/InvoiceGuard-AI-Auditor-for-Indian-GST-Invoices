@@ -70,6 +70,11 @@ class RobustPriceRule:
         self.z_threshold = z_threshold
         self.min_ratio_change = min_ratio_change
 
+    def can_check(self, hist: PriceHistory, vendor: str, items: list[LineItem]) -> bool:
+        """True if at least one line has enough earlier prices to compare with."""
+        return any(it.unit_price is not None and it.unit_price > 0 and len(hist.history(vendor, it)) >= self.min_history
+                   for it in items)
+
     def check(self, hist: PriceHistory, vendor: str, items: list[LineItem]) -> list[PriceAnomaly]:
         out = []
         for i, it in enumerate(items):

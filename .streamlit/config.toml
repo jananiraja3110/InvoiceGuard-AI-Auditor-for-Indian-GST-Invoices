@@ -1,4 +1,6 @@
-# InvoiceGuard theme: adapted from Streamlit's dense-dashboard template; system fonts so it works offline.
+# InvoiceGuard theme: one locked dark teal look on every page (no light mode).
+# Colours, sizes and corners live here. Gradients, glow and the wave pictures, which the theme cannot express, are in
+# src/invoiceguard/ui/assets/style.css. Fonts are the ones already on the computer, so the app works offline.
 
 [server]
 maxUploadSize = 15
@@ -6,121 +8,82 @@ maxUploadSize = 15
 [client]
 toolbarMode = "minimal"
 
-
 [theme]
-showWidgetBorder = true
-showSidebarBorder = true
-baseRadius = "6px"
-buttonRadius = "6px"
+base = "dark"
+primaryColor = "#0E9488"
+backgroundColor = "#030E10"
+secondaryBackgroundColor = "#0F2022"
+textColor = "#E9F4F3"
+linkColor = "#2DD4BF"
+borderColor = "#1D3032"
+codeBackgroundColor = "#0F2022"
+codeTextColor = "#5EEAD4"
+
+greenColor = "#10B981"
+greenTextColor = "#34D399"
+greenBackgroundColor = "#0B2A25"
+redColor = "#F0524E"
+redTextColor = "#FB8A86"
+redBackgroundColor = "#2B1316"
+orangeColor = "#E49F2A"
+orangeTextColor = "#F5B94A"
+orangeBackgroundColor = "#2A200D"
+yellowColor = "#E3B341"
+yellowTextColor = "#F0CB62"
+yellowBackgroundColor = "#28220F"
+blueColor = "#22A7C4"
+blueTextColor = "#6FD3E6"
+blueBackgroundColor = "#0A242C"
+violetColor = "#8B7CF0"
+violetTextColor = "#B5AAF7"
+violetBackgroundColor = "#1B1933"
+grayColor = "#8FA5A4"
+grayTextColor = "#A9BDBC"
+grayBackgroundColor = "#142527"
+
+# Checked for colour-blind readers on the card colour (#0B1A1B).
+chartCategoricalColors = ["#12A594", "#D98A1F", "#8B7CF0", "#E05A8A", "#3E93E0"]
+chartSequentialColors = [
+    "#0B3B38",
+    "#0C4C48",
+    "#0D5E58",
+    "#0E7168",
+    "#0F857A",
+    "#12A594",
+    "#2BBCAA",
+    "#55D0C0",
+    "#86E2D6",
+    "#BDF2EA",
+]
+
+dataframeBorderColor = "#1A2C2E"
+dataframeHeaderBackgroundColor = "#0F2022"
+dataframeHeaderTextColor = "#A9BDBC"
+
+font = "Inter, Segoe UI Variable Text, Segoe UI, Roboto, Helvetica Neue, sans-serif"
 baseFontSize = 14
 baseFontWeight = 400
 codeFontSize = "13px"
+headingFontSizes = ["1.45rem", "1.25rem", "1.1rem", "1rem", "0.95rem", "0.9rem"]
+headingFontWeights = [600, 600, 600, 600, 600, 600]
+metricValueFontSize = "1.6rem"
+metricValueFontWeight = 600
 linkUnderline = false
-paddingTop = "0.5rem"
-paddingBottom = "3rem"
-
-[theme.light]
-primaryColor = "#1D4ED8"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F1F5F9"
-codeBackgroundColor = "#F1F5F9"
-textColor = "#0F172A"
-linkColor = "#1D4ED8"
-borderColor = "#CBD5E1"
-codeTextColor = "#334155"
-greenColor = "#059669"
-redColor = "#DC2626"
-yellowColor = "#D97706"
-orangeColor = "#EA580C"
-blueColor = "#1D4ED8"
-violetColor = "#7C3AED"
-grayColor = "#64748B"
-chartCategoricalColors = [
-    "#1D4ED8",
-    "#059669",
-    "#7C3AED",
-    "#DC2626",
-    "#D97706",
-    "#0284C7",
-    "#64748B",
-    "#EA580C",
-]
-chartSequentialColors = [
-    "#F0F9FF",
-    "#E0F2FE",
-    "#BAE6FD",
-    "#7DD3FC",
-    "#38BDF8",
-    "#0EA5E9",
-    "#0284C7",
-    "#0369A1",
-    "#075985",
-    "#0C4A6E",
-]
-dataframeBorderColor = "#CBD5E1"
-dataframeHeaderBackgroundColor = "#E2E8F0"
-dataframeHeaderTextColor = "#0F172A"
-
-[theme.dark]
-primaryColor = "#2563EB"
-backgroundColor = "#0F172A"
-secondaryBackgroundColor = "#1E293B"
-codeBackgroundColor = "#1E293B"
-textColor = "#F1F5F9"
-linkColor = "#60A5FA"
-borderColor = "#334155"
-codeTextColor = "#CBD5E1"
-greenColor = "#34D399"
-redColor = "#F87171"
-yellowColor = "#FBBF24"
-orangeColor = "#FB923C"
-blueColor = "#60A5FA"
-violetColor = "#A78BFA"
-grayColor = "#94A3B8"
-chartCategoricalColors = [
-    "#60A5FA",
-    "#34D399",
-    "#A78BFA",
-    "#F87171",
-    "#FBBF24",
-    "#38BDF8",
-    "#94A3B8",
-    "#FB923C",
-]
-chartSequentialColors = [
-    "#0C4A6E",
-    "#075985",
-    "#0369A1",
-    "#0284C7",
-    "#0EA5E9",
-    "#38BDF8",
-    "#7DD3FC",
-    "#BAE6FD",
-    "#E0F2FE",
-    "#F0F9FF",
-]
-dataframeBorderColor = "#334155"
-dataframeHeaderBackgroundColor = "#1E293B"
-dataframeHeaderTextColor = "#F8FAFC"
-
-[theme.sidebar]
-paddingTop = "0.5rem"
+baseRadius = "10px"
+buttonRadius = "10px"
+showWidgetBorder = true
+showSidebarBorder = false
+paddingTop = "0.25rem"
 paddingBottom = "1.5rem"
 
-[theme.light.sidebar]
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F1F5F9"
-codeBackgroundColor = "#E2E8F0"
-textColor = "#0F172A"
-borderColor = "#CBD5E1"
-primaryColor = "#1D4ED8"
-linkColor = "#1D4ED8"
-
-[theme.dark.sidebar]
-backgroundColor = "#020617"
-secondaryBackgroundColor = "#1E293B"
-codeBackgroundColor = "#1E293B"
-textColor = "#F1F5F9"
-borderColor = "#334155"
-primaryColor = "#2563EB"
-linkColor = "#60A5FA"
+[theme.sidebar]
+backgroundColor = "#061212"
+secondaryBackgroundColor = "#0F2022"
+textColor = "#DCE9E8"
+linkColor = "#2DD4BF"
+borderColor = "#1A2B2C"
+codeBackgroundColor = "#0F2022"
+codeTextColor = "#5EEAD4"
+primaryColor = "#0E9488"
+paddingTop = "0.5rem"
+paddingBottom = "1rem"

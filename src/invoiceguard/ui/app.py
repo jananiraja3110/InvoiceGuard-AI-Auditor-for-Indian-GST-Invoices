@@ -2,56 +2,53 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import streamlit as st
 
-from invoiceguard.ui.common import model_available, store
+from invoiceguard.ocr import full_speed
+from invoiceguard.ui import look
+from invoiceguard.ui.common import average_confidence, model_available, store
 
-st.set_page_config(page_title="InvoiceGuard", page_icon=":material/verified_user:", layout="wide")
-ASSETS = Path(__file__).parent / "assets"
-st.logo(str(ASSETS / "logo.svg"), size="large", icon_image=str(ASSETS / "icon.svg"))
+st.set_page_config(page_title="InvoiceGuard", page_icon=":material/verified_user:", layout="wide", initial_sidebar_state=240)
+full_speed()
+look.load_style()
+st.logo(str(look.ASSETS / "logo.svg"), size="large", icon_image=str(look.ASSETS / "icon.svg"))
 
-pending = len(store().list("pending"))
-review_title = f"Review queue ({pending})" if pending else "Review queue"
+pending = store().list("pending")
+review_title = f"Review queue ({len(pending)})" if pending else "Review queue"
 
-page = st.navigation({
-    "": [
-        st.Page("app_pages/dashboard.py", title="Dashboard", icon=":material/dashboard:", default=True,
-                help="Key numbers at a glance: invoices waiting for review, money owed, overdue amounts and spend by supplier."),
-    ],
-    "Invoices": [
-        st.Page("app_pages/scan.py", title="Scan invoice", icon=":material/photo_camera:",
-                help="Upload PDFs or photos, or take a picture with the camera. The AI reads and checks each invoice."),
-        st.Page("app_pages/review.py", title=review_title, icon=":material/fact_check:",
-                help="Invoices waiting for a person: see the original, fix values, then approve or reject."),
-        st.Page("app_pages/invoices.py", title="All invoices", icon=":material/receipt_long:",
-                help="Search and filter every stored invoice, download originals, export to Excel or CSV, delete."),
-    ],
-    "Money": [
-        st.Page("app_pages/payments.py", title="Payments", icon=":material/payments:",
-                help="How much you owe each supplier, what is due or overdue, and record payments."),
-        st.Page("app_pages/suppliers.py", title="Suppliers", icon=":material/storefront:",
-                help="Every supplier with total spend, problems found and the prices they charged over time."),
-        st.Page("app_pages/gst.py", title="GST summary", icon=":material/account_balance:",
-                help="Input tax (CGST, SGST, IGST) on approved invoices by month, to match with GSTR-2B."),
-    ],
-    "Setup": [
-        st.Page("app_pages/settings.py", title="Settings", icon=":material/settings:",
-                help="Your company name and GSTIN, payment terms, AI review thresholds and data backup."),
-    ],
-})
+page = st.navigation([
+    st.Page("app_pages/dashboard.py", title="Dashboard", icon=":material/home:", default=True,
+            help="Key numbers at a glance: invoices waiting for review, money owed, overdue amounts and spend by supplier."),
+    st.Page("app_pages/scan.py", title="Scan invoice", icon=":material/photo_camera:",
+            help="Upload PDFs or photos, or take a picture with the camera. The AI reads and checks each invoice."),
+    st.Page("app_pages/review.py", title=review_title, icon=":material/fact_check:",
+            help="Invoices waiting for a person: see the original, fix values, then approve or reject."),
+    st.Page("app_pages/invoices.py", title="All invoices", icon=":material/receipt_long:",
+            help="Search and filter every stored invoice, download originals, export to Excel or CSV, delete."),
+    st.Page("app_pages/payments.py", title="Payments", icon=":material/payments:",
+            help="How much you owe each supplier, what is due or overdue, and record payments."),
+    st.Page("app_pages/suppliers.py", title="Suppliers", icon=":material/storefront:",
+            help="Every supplier with total spend, problems found and the prices they charged over time."),
+    st.Page("app_pages/gst.py", title="GST summary", icon=":material/account_balance:",
+            help="Input tax (CGST, SGST, IGST) on approved invoices by month, to match with GSTR-2B."),
+    st.Page("app_pages/settings.py", title="Settings", icon=":material/settings:",
+            help="Your company name and GSTIN, payment terms, AI review thresholds and data backup."),
+])
+GROUPS = {"scan": "Invoices", "review": "Invoices", "invoices": "Invoices", "payments": "Money", "suppliers": "Money", "gst": "Money"}
 
 with st.sidebar:
-    company = store().get_setting("company_name")
-    st.caption(f"{company} · AI auditor for GST invoices" if company else "AI auditor for Indian GST invoices")
-    if model_available():
-        st.badge("AI model: LayoutLMv3", color="green", icon=":material/memory:",
-                 help="The fine-tuned model reads the invoices. It loads when you scan the first invoice.")
-    else:
-        st.badge("AI model not found: using basic rules", color="orange", icon=":material/warning:",
-                 help="Put the trained model in models/layoutlmv3-invoice for full accuracy.")
-    st.caption("An audit and data-entry assistant. It does not file GST returns or give tax advice.")
+    st.html(look.status_card(model_available(), average_confidence(pending), len(pending)))
+    st.html('<div class="ig-disclaimer">An audit and data-entry assistant. It does not file GST returns or give tax advice.</div>')
 
-st.title(page.title.split(" (")[0], anchor=False)
+# The top bar: where you are on the left, the AI model and two shortcuts on the right.
+with st.container(horizontal=True, vertical_alignment="center", key="igtop"):
+    company = store().get_setting("company_name")
+    group = GROUPS.get(page.url_path)
+    st.html(look.crumbs(company or "InvoiceGuard", *([group] if group else [])), width="content")
+    st.title(page.title.split(" (")[0], anchor=False, width="content")
+    st.space("stretch")
+    st.html(look.model_pill("LayoutLMv3" if model_available() else "Basic rules", model_available()), width="content")
+    st.page_link("app_pages/review.py", label=str(len(pending)), icon=":material/notifications:",
+                 help=f"{len(pending)} invoice(s) waiting for review")
+    st.page_link("app_pages/settings.py", label="Settings", icon=":material/tune:", help="Company, payment terms and backup")
 page.run()

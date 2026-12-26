@@ -5,6 +5,7 @@
       1754
     ],
     "reference_issues": [],
+    "reference_qr": "absent",
     "480p": {
       "fields_same_as_full_size": "2/8",
       "differs": [
@@ -15,28 +16,41 @@
         "igst",
         "grand_total"
       ],
+      "item_lines_same_as_full_size": "0/5",
       "issues": [
         "INVALID_GSTIN",
-        "INVALID_GSTIN",
         "MISSING_FIELD",
+        "TAXABLE_MISMATCH",
         "TOTAL_MISMATCH"
       ],
       "review_fields": 7,
-      "page_height_px": 456
+      "qr": "absent",
+      "page_height_px": 456,
+      "seconds": 5.064
     },
     "720p": {
       "fields_same_as_full_size": "8/8",
       "differs": [],
-      "issues": [],
-      "review_fields": 1,
-      "page_height_px": 684
+      "item_lines_same_as_full_size": "3/5",
+      "issues": [
+        "OCR_REPAIRED",
+        "LINE_MISMATCH",
+        "TAXABLE_MISMATCH"
+      ],
+      "review_fields": 4,
+      "qr": "absent",
+      "page_height_px": 684,
+      "seconds": 5.104
     },
     "1080p": {
       "fields_same_as_full_size": "8/8",
       "differs": [],
+      "item_lines_same_as_full_size": "5/5",
       "issues": [],
       "review_fields": 0,
-      "page_height_px": 1026
+      "qr": "absent",
+      "page_height_px": 1026,
+      "seconds": 6.848
     }
   },
   "02_phone_photo_with_qr.jpg": {
@@ -45,57 +59,7 @@
       1754
     ],
     "reference_issues": [],
-    "480p": {
-      "fields_same_as_full_size": "0/8",
-      "differs": [
-        "vendor_name",
-        "vendor_gstin",
-        "buyer_gstin",
-        "invoice_number",
-        "invoice_date",
-        "taxable_value",
-        "igst",
-        "grand_total"
-      ],
-      "issues": [
-        "MISSING_FIELD",
-        "MISSING_FIELD",
-        "TAXABLE_MISMATCH",
-        "TOTAL_MISMATCH"
-      ],
-      "review_fields": 7,
-      "page_height_px": 456
-    },
-    "720p": {
-      "fields_same_as_full_size": "6/8",
-      "differs": [
-        "buyer_gstin",
-        "invoice_number"
-      ],
-      "issues": [
-        "INVALID_GSTIN",
-        "MISSING_FIELD"
-      ],
-      "review_fields": 6,
-      "page_height_px": 684
-    },
-    "1080p": {
-      "fields_same_as_full_size": "8/8",
-      "differs": [],
-      "issues": [],
-      "review_fields": 0,
-      "page_height_px": 1026
-    }
-  },
-  "03_wrong_total.jpg": {
-    "reference_page_px": [
-      1240,
-      1754
-    ],
-    "reference_issues": [
-      "TOTAL_MISMATCH",
-      "QR_MISMATCH"
-    ],
+    "reference_qr": "decoded",
     "480p": {
       "fields_same_as_full_size": "1/8",
       "differs": [
@@ -107,36 +71,113 @@
         "igst",
         "grand_total"
       ],
+      "item_lines_same_as_full_size": "0/3",
       "issues": [
+        "INVALID_GSTIN",
+        "INVALID_GSTIN",
+        "MISSING_FIELD",
         "MISSING_FIELD",
         "TOTAL_MISMATCH"
       ],
-      "review_fields": 6,
-      "page_height_px": 456
+      "review_fields": 8,
+      "qr": "absent",
+      "page_height_px": 456,
+      "seconds": 4.127
     },
     "720p": {
-      "fields_same_as_full_size": "6/8",
+      "fields_same_as_full_size": "7/8",
       "differs": [
-        "buyer_gstin",
-        "igst"
+        "buyer_gstin"
       ],
+      "item_lines_same_as_full_size": "2/3",
       "issues": [
-        "OCR_REPAIRED",
-        "CGST_SGST_UNEQUAL",
-        "TOTAL_MISMATCH"
+        "INVALID_GSTIN",
+        "QR_MISMATCH"
       ],
-      "review_fields": 6,
-      "page_height_px": 684
+      "review_fields": 2,
+      "qr": "decoded",
+      "page_height_px": 684,
+      "seconds": 4.815
     },
     "1080p": {
       "fields_same_as_full_size": "8/8",
       "differs": [],
+      "item_lines_same_as_full_size": "3/3",
+      "issues": [],
+      "review_fields": 0,
+      "qr": "decoded",
+      "page_height_px": 1026,
+      "seconds": 5.513
+    }
+  },
+  "03_wrong_total.jpg": {
+    "reference_page_px": [
+      1240,
+      1754
+    ],
+    "reference_issues": [
+      "TOTAL_MISMATCH",
+      "QR_MISMATCH"
+    ],
+    "reference_qr": "decoded",
+    "480p": {
+      "fields_same_as_full_size": "1/8",
+      "differs": [
+        "vendor_name",
+        "vendor_gstin",
+        "buyer_gstin",
+        "invoice_number",
+        "invoice_date",
+        "igst",
+        "grand_total"
+      ],
+      "item_lines_same_as_full_size": "0/5",
+      "issues": [
+        "INVALID_GSTIN",
+        "MISSING_FIELD",
+        "MISSING_FIELD",
+        "MISSING_FIELD",
+        "LINE_MISMATCH",
+        "LINE_MISMATCH",
+        "TAXABLE_MISMATCH",
+        "TOTAL_MISMATCH"
+      ],
+      "review_fields": 10,
+      "qr": "absent",
+      "page_height_px": 456,
+      "seconds": 3.921
+    },
+    "720p": {
+      "fields_same_as_full_size": "7/8",
+      "differs": [
+        "buyer_gstin"
+      ],
+      "item_lines_same_as_full_size": "1/5",
+      "issues": [
+        "INVALID_GSTIN",
+        "OCR_REPAIRED",
+        "LINE_MISMATCH",
+        "TOTAL_MISMATCH",
+        "QR_MISMATCH",
+        "QR_MISMATCH"
+      ],
+      "review_fields": 6,
+      "qr": "decoded",
+      "page_height_px": 684,
+      "seconds": 4.731
+    },
+    "1080p": {
+      "fields_same_as_full_size": "8/8",
+      "differs": [],
+      "item_lines_same_as_full_size": "5/5",
       "issues": [
         "TOTAL_MISMATCH",
         "QR_MISMATCH"
       ],
       "review_fields": 3,
-      "page_height_px": 1026
+      "qr": "decoded",
+      "page_height_px": 1026,
+      "seconds": 5.539
     }
   },
   "05_unseen_layout.jpg": {
@@ -147,41 +188,60 @@
     "reference_issues": [
       "MISSING_FIELD"
     ],
+    "reference_qr": "decoded",
     "480p": {
-      "fields_same_as_full_size": "3/7",
+      "fields_same_as_full_size": "1/7",
       "differs": [
         "buyer_gstin",
         "invoice_number",
+        "invoice_date",
+        "taxable_value",
         "igst",
         "grand_total"
       ],
+      "item_lines_same_as_full_size": "0/5",
       "issues": [
         "INVALID_GSTIN",
         "MISSING_FIELD",
+        "MISSING_FIELD",
+        "LINE_MISMATCH",
+        "LINE_MISMATCH",
+        "LINE_MISMATCH",
         "LINE_MISMATCH",
         "TAXABLE_MISMATCH",
         "TOTAL_MISMATCH"
       ],
-      "review_fields": 8,
-      "page_height_px": 456
+      "review_fields": 12,
+      "qr": "absent",
+      "page_height_px": 456,
+      "seconds": 3.683
     },
     "720p": {
-      "fields_same_as_full_size": "7/7",
-      "differs": [],
-      "issues": [
-        "MISSING_FIELD"
+      "fields_same_as_full_size": "6/7",
+      "differs": [
+        "buyer_gstin"
       ],
-      "review_fields": 2,
-      "page_height_px": 684
+      "item_lines_same_as_full_size": "0/5",
+      "issues": [
+        "INVALID_GSTIN",
+        "QR_MISMATCH"
+      ],
+      "review_fields": 3,
+      "qr": "decoded",
+      "page_height_px": 684,
+      "seconds": 4.486
     },
     "1080p": {
       "fields_same_as_full_size": "7/7",
       "differs": [],
+      "item_lines_same_as_full_size": "5/5",
       "issues": [
         "MISSING_FIELD"
       ],
-      "review_fields": 1,
-      "page_height_px": 1026
+      "review_fields": 2,
+      "qr": "decoded",
+      "page_height_px": 1026,
+      "seconds": 5.528
     }
   }
 }

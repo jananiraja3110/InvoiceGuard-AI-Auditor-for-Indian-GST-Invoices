@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -29,6 +30,7 @@ class Page:
     words: list[Word]
     source: str  # "pdf_text" or "ocr"
     skew: float = 0.0  # radians, estimated text-line angle
+    photo: Image.Image | None = None  # the whole picture, if `image` is only the part of it that shows the page
 
 
 # OCR often drops spaces: "GSTIN:08ABC..." "FoodsPvtLtd" "BillNo.GST/0163". Split at these boundaries.
@@ -61,9 +63,32 @@ def estimate_skew(quads) -> float:
 
 
 @lru_cache(maxsize=1)
+def full_speed() -> bool:
+    """Ask Windows to run this program (and only this one) at normal speed. Windows can move a program without a window
+    to the slow cores of newer Intel processors. There the OCR threads wait for each other: on the development laptop
+    one page took 22 to 45 seconds instead of 2 to 5. Returns False where there is nothing to switch."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    try:
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.GetCurrentProcess.restype = wintypes.HANDLE
+        kernel.SetProcessInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+        # PROCESS_POWER_THROTTLING_STATE: version 1, we control "execution speed", throttling off
+        state = (wintypes.ULONG * 3)(1, 1, 0)
+        process_power_throttling = 4
+        return bool(kernel.SetProcessInformation(kernel.GetCurrentProcess(), process_power_throttling, state, ctypes.sizeof(state)))
+    except (OSError, AttributeError):  # Windows before version 10 (1709)
+        return False
+
+
+@lru_cache(maxsize=1)
 def _engine():
     from rapidocr_onnxruntime import RapidOCR
 
+    full_speed()
     # OCR_THREADS caps ONNX Runtime threads; set it when running several OCR processes in parallel,
     # otherwise each process starts one thread per core and they fight over the CPU.
     threads = int(os.getenv("OCR_THREADS", "-1"))
@@ -121,6 +146,43 @@ def load_document(path: str | Path, dpi: int = 150, max_pages: int | None = None
     return [_ocr_page(img)]
 
 
+# The pages the model learned from: A4 at 150 dpi, with these margins around the text (medians of the training pages).
+PAGE_WIDTH, PAGE_RATIO, SIDE_MARGIN, TOP_MARGIN = 1240, 2 ** 0.5, 0.062, 0.04
+
+
+def page_in_photo(boxes: list[tuple[float, float, float, float]], width: int, height: int) -> tuple[int, int, int, int] | None:
+    """Where the page lies in a picture with a desk around it, judged by where the text is (x0, y0, x1, y1).
+    None if there is little text or if it already covers half of the width."""
+    if len(boxes) < 10:
+        return None
+    x0, y0, x1, y1 = (f(b[i] for b in boxes) for i, f in enumerate((min, min, max, max)))
+    if x1 - x0 >= width / 2:
+        return None
+    page_w = (x1 - x0) / (1 - 2 * SIDE_MARGIN)
+    page_h = page_w * PAGE_RATIO
+    left, top = x0 - SIDE_MARGIN * page_w, y0 - TOP_MARGIN * page_h
+    bottom = max(top + page_h, y1 + TOP_MARGIN * page_h)
+    return max(0, round(left)), max(0, round(top)), min(width, round(left + page_w)), min(height, round(bottom))
+
+
+def zoom_to_page(img: Image.Image) -> Image.Image | None:
+    """A webcam picture is wide, so an upright page fills only its middle: small text, and every column in another place
+    than the model learned. Cut the page out and enlarge it. None if the picture is upright or the page fills it."""
+    if img.width <= img.height:
+        return None
+    quads, _ = _engine()(np.array(img.convert("RGB"))[:, :, ::-1], use_rec=False)  # only find the text, do not read it yet
+    corners = [([p[0] for p in q], [p[1] for p in q]) for q in quads or []]
+    box = page_in_photo([(min(xs), min(ys), max(xs), max(ys)) for xs, ys in corners], *img.size)
+    if box is None:
+        return None
+    page = img.crop(box)
+    scale = min(3.0, PAGE_WIDTH / page.width)
+    return page.resize((round(page.width * scale), round(page.height * scale)), Image.LANCZOS) if scale > 1 else page
+
+
 def _ocr_page(img: Image.Image) -> Page:
-    words, skew = ocr_image(img)
-    return Page(img, words, "ocr", skew)
+    page, photo = zoom_to_page(img), img
+    if page is None:
+        page, photo = img, None
+    words, skew = ocr_image(page)
+    return Page(page, words, "ocr", skew, photo)

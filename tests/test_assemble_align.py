@@ -43,6 +43,19 @@ def test_assemble_builds_invoice_with_confidence():
     assert inv.confidence["grand_total"] == 0.6
 
 
+def test_two_numbers_in_one_cell_are_never_joined():
+    """The model called both the price and the amount a price: 124.17 and 1,241.70, not 124171241.70."""
+    row = [lw("Soap", 120, 400, "ITEM_DESC"), lw("10", 650, 400, "ITEM_QTY"), lw("Nos", 680, 400, "ITEM_QTY"),
+           lw("124.17", 750, 400, "ITEM_RATE"), lw("1,241.70", 950, 400, "ITEM_RATE")]
+    item = assemble(row).line_items[0]
+    assert (item.quantity, item.unit_price, item.amount) == (D("10"), D("124.17"), D("1241.70"))
+    whole = [lw("Soap", 120, 400, "ITEM_DESC"), lw("150", 750, 400, "ITEM_RATE"), lw("300", 950, 400, "ITEM_RATE")]
+    assert (assemble(whole).line_items[0].unit_price, assemble(whole).line_items[0].amount) == (D("150"), D("300"))
+    space = [lw("Soap", 120, 400, "ITEM_DESC"), lw("1", 750, 400, "ITEM_RATE"), lw("234.50", 770, 400, "ITEM_RATE"),
+             lw("2,469.00", 950, 400, "ITEM_AMOUNT")]  # OCR read the comma of 1,234.50 as a space
+    assert (assemble(space).line_items[0].unit_price, assemble(space).line_items[0].amount) == (D("1234.50"), D("2469.00"))
+
+
 def test_rows_survive_page_rotation():
     """Rotate every word around the page centre by 3 degrees; rows must still group correctly."""
     a = math.radians(3)

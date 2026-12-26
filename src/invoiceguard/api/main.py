@@ -132,6 +132,13 @@ def get_document(invoice_id: int) -> Response:
                     headers={"Content-Disposition": f'inline; filename="{Path(name).name}"'})
 
 
+@app.get("/invoices/{invoice_id}/events")
+def get_events(invoice_id: int) -> list[dict]:
+    """The activity log: checks, corrections, approval and payments, oldest first."""
+    _get(invoice_id)
+    return pipeline().store.events(invoice_id)
+
+
 @app.delete("/invoices/{invoice_id}")
 def delete_invoice(invoice_id: int) -> dict:
     _get(invoice_id)

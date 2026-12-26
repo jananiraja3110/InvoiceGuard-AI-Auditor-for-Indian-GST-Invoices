@@ -1,5 +1,5 @@
-"""Shared helpers for the Streamlit pages: the cached pipeline, money formatting, findings, the review form and
-the payment dialogs."""
+"""Shared helpers for the Streamlit pages: the cached pipeline, money and date formatting, uploads and the payment
+dialogs. The review screen is in workspace.py, the colours and HTML pieces are in look.py."""
 
 from __future__ import annotations
 
@@ -15,10 +15,8 @@ import pandas as pd
 import streamlit as st
 from PIL import Image
 
-from invoiceguard.extraction.normalize import normalize_gstin, parse_amount, parse_date
 from invoiceguard.pipeline import AuditPipeline
 from invoiceguard.review import Thresholds
-from invoiceguard.schemas import Invoice, LineItem
 from invoiceguard.storage import PAYMENT_MODES, Store
 
 UPLOAD_TYPES = ["pdf", "png", "jpg", "jpeg", "webp"]
@@ -62,14 +60,24 @@ def db_path() -> str:
     return os.getenv("DATABASE_PATH", "invoiceguard.db")
 
 
-@st.cache_resource(show_spinner="Loading the AI model (only the first time, about 10 seconds)...")
+@st.cache_resource(show_spinner="Loading the AI model (only for the first invoice, 10 seconds to 2 minutes)...")
 def _pipeline(model: str, db: str) -> AuditPipeline:
     return AuditPipeline(model_dir=model, db_path=db)
 
 
 def get_pipeline() -> AuditPipeline:
-    """The full pipeline with the AI model. Loaded on first use (scanning or saving), not on every page."""
+    """The full pipeline with the AI model. Loaded when the first invoice is scanned, not on every page."""
     return _pipeline(str(model_dir()), db_path())
+
+
+@st.cache_resource(show_spinner=False)
+def _checker(model: str, db: str) -> AuditPipeline:
+    return AuditPipeline(model_dir=model, db_path=db, use_model=False)
+
+
+def get_checker() -> AuditPipeline:
+    """The same checks and thresholds without the AI model: saving corrections does not have to wait for it."""
+    return _checker(str(model_dir()), db_path())
 
 
 @st.cache_resource(show_spinner=False)
@@ -88,6 +96,27 @@ def model_available() -> bool:
 
 def thresholds() -> Thresholds:
     return Thresholds.load(model_dir() / "review_threshold.json")
+
+
+def person_checked(row: dict) -> bool:
+    """True once a person has saved the values: they are a person's from then on, not the AI's."""
+    known = row["result"].get("checked_by_person")
+    if known is None:  # saved by an older version, which only set every score to exactly 1.0
+        scores = row["invoice"].confidence.values()
+        return bool(scores) and all(c == 1.0 for c in scores)
+    return known
+
+
+def ai_confidence(row: dict) -> float | None:
+    """Average AI confidence over the main fields; None if the AI gave no scores or a person has checked the values."""
+    conf = row["invoice"].confidence
+    scores = [conf[f] for f in FIELD_LABELS if f in conf]
+    return None if not scores or person_checked(row) else sum(scores) / len(scores)
+
+
+def average_confidence(rows: list[dict]) -> float | None:
+    scores = [c for r in rows if (c := ai_confidence(r)) is not None]
+    return sum(scores) / len(scores) if scores else None
 
 
 def inr(value) -> str:
@@ -114,18 +143,31 @@ def fmt_date(v) -> str:
     return d.strftime("%d %b %Y")
 
 
+def amount(row: dict) -> float | None:
+    """The invoice total as a number for a table (None if it was not read)."""
+    total = row["invoice"].grand_total
+    return None if total is None else float(total)
+
+
+def rupees(df: pd.DataFrame, *columns: str):
+    """The table with these columns in Indian digit grouping (1,05,252.54), which Streamlit has no format for. The cells
+    stay numbers, so sorting works. Use it together with money_col()."""
+    return df.style.format({c: lambda v: inr(v).replace("₹", "") for c in columns}, na_rep="-")
+
+
 def money_col(label: str):
-    """A sortable money column: amounts with thousands separators and 2 decimals; the ₹ goes in the header."""
-    return st.column_config.NumberColumn(f"{label} (₹)", format="accounting")
+    """The header of a money column with the ₹ sign; rupees() formats the amounts."""
+    return st.column_config.NumberColumn(f"{label} (₹)")
 
 
 def date_col(label: str):
     return st.column_config.DateColumn(label, format="DD/MM/YYYY")
 
 
-def status_badge(status: str) -> None:
-    label, color, icon = STATUS_BADGE[status]
-    st.badge(label, color=color, icon=icon)
+def status_column() -> st.column_config.MultiselectColumn:
+    """Invoice status as a coloured label. Cells hold a list with one of the names in STATUS_BADGE."""
+    return st.column_config.MultiselectColumn("Status", options=[b[0] for b in STATUS_BADGE.values()],
+                                              color=["#7A5010", "#0B6B5C", "#8C2F2D"])
 
 
 def _is_pdf(name: str) -> bool:
@@ -181,141 +223,6 @@ def camera_file_name() -> str:
     return f"camera_{datetime.now():%Y%m%d_%H%M%S}.jpg"
 
 
-def show_document(invoice_id: int) -> None:
-    doc = store().get_document(invoice_id)
-    if doc is None:
-        st.info("The original file was not kept for this invoice (it was added before files were stored).",
-                icon=":material/image_not_supported:")
-        return
-    name, data = doc
-    pages = min(page_count(data, name), 10)  # the pipeline reads at most 10 pages
-    page = 1
-    if pages > 1:
-        page = st.segmented_control(f"Page ({pages} pages; totals are usually on the last one)", list(range(1, pages + 1)),
-                                    default=1, required=True, key=f"page_{invoice_id}")
-    img = page_image(data, name, page - 1)
-    if img is not None:
-        st.image(img, width="stretch", alt=f"Page {page} of the uploaded invoice {name}")
-    else:
-        st.warning("This file cannot be shown as a picture.", icon=":material/broken_image:")
-    st.download_button("Download original file", data, file_name=Path(name).name, icon=":material/download:",
-                       key=f"dl_doc_{invoice_id}")
-
-
-def show_findings(row: dict) -> None:
-    res = row["result"]
-    issues = res.get("issues", [])
-    errors = [i for i in issues if i["severity"] == "error"]
-    if row["status"] == "approved":
-        st.success("Approved. This invoice counts in payments and GST totals.", icon=":material/check_circle:")
-    elif row["status"] == "rejected":
-        st.error("Rejected. It is not counted anywhere.", icon=":material/cancel:")
-    elif errors:
-        st.error(f"{len(errors)} problem(s) found. Check before approving.", icon=":material/error:")
-    elif res.get("needs_review"):
-        st.warning(f"Please check {len(res.get('review_fields', []))} field(s) marked below.", icon=":material/visibility:")
-    else:
-        st.success("All checks passed. You can approve it.", icon=":material/task_alt:")
-    for i in issues:
-        title = ISSUE_TITLES.get(i["code"], i["code"].replace("_", " ").capitalize())
-        icon = ":material/error:" if i["severity"] == "error" else ":material/warning:"
-        (st.error if i["severity"] == "error" else st.warning)(f"**{title}.** {i['message']}", icon=icon)
-    qr = {"decoded": "E-invoice QR read and cross-checked (signature not verified)",
-          "unreadable": "A QR code was found but it is not an e-invoice QR", "absent": "No e-invoice QR code"}
-    t = res.get("timings", {})
-    st.caption(f"{qr.get(res.get('qr_status'), '')} · read by {res.get('extractor', '?')} · "
-               f"{res.get('page_count', 1)} page(s) · {t.get('total_s', 0):.1f} s")
-
-
-def _text(v) -> str:
-    return "" if v is None else str(v)
-
-
-def review_form(row: dict) -> None:
-    """Editable fields and line items. Saving re-runs every check on the corrected values."""
-    inv_id, inv, res = row["id"], row["invoice"], row["result"]
-    flagged = set(res.get("review_fields", []))
-    conf = inv.confidence
-    values = {}
-    has_errors = any(i["severity"] == "error" for i in res.get("issues", []))
-    note = st.session_state.pop(f"review_note_{inv_id}", None)
-    if note:
-        st.warning(note, icon=":material/priority_high:")
-    with st.form(f"review_{inv_id}", border=True):
-        if flagged:
-            st.caption(":orange[:material/visibility:] Fields marked **check** need a look.")
-        cols = st.columns(2)
-        for n, (field, label) in enumerate(FIELD_LABELS.items()):
-            mark = " · check" if field in flagged else ""
-            help_ = (f"AI confidence {conf[field]:.0%}" if field in conf else "Not found on the invoice")
-            if field == "invoice_date":
-                help_ += ". Day first, for example 10/07/2026 for 10 July 2026."
-            v = getattr(inv, field)
-            shown = v.strftime("%d/%m/%Y") if field == "invoice_date" and v else _text(v)
-            values[field] = cols[n % 2].text_input(label + mark, value=shown, help=help_, key=f"f_{inv_id}_{field}")
-        st.markdown("**Line items**")
-        items = pd.DataFrame([it.model_dump() for it in inv.line_items],
-                             columns=["description", "hsn_sac", "quantity", "unit_price", "amount"]).astype("string")
-        edited = st.data_editor(items, num_rows="dynamic", width="stretch", key=f"items_{inv_id}", hide_index=True,
-                                column_config={"description": "Description", "hsn_sac": "HSN/SAC", "quantity": "Qty",
-                                               "unit_price": "Rate", "amount": "Amount"})
-        override = False
-        if has_errors:
-            override = st.checkbox("Approve anyway: I have checked the problems listed above", key=f"override_{inv_id}",
-                                   help="Only approved invoices can be paid. Tick this only if the problem is not real.")
-        with st.container(horizontal=True):
-            approve = st.form_submit_button("Save and approve", type="primary", icon=":material/check:")
-            save = st.form_submit_button("Save corrections", icon=":material/save:")
-            reject = st.form_submit_button("Reject", icon=":material/close:")
-    if not (approve or save or reject):
-        return
-    rows = edited.fillna("").to_dict("records")
-    unreadable = [FIELD_LABELS[f] for f in AMOUNT_FIELDS if values[f].strip() and parse_amount(values[f]) is None]
-    if values["invoice_date"].strip() and parse_date(values["invoice_date"]) is None:
-        unreadable.append("Invoice date")
-    if any(str(r.get(c) or "").strip() and parse_amount(r.get(c)) is None
-           for r in rows for c in ("quantity", "unit_price", "amount")):
-        unreadable.append("a number in the line items")
-    if unreadable:
-        st.error("Not saved. These values could not be understood: " + ", ".join(unreadable)
-                 + ". Use numbers like 1,18,000.50 and dates like 10/07/2026.", icon=":material/error:")
-        return
-    new = Invoice(
-        vendor_name=values["vendor_name"].strip() or None,
-        vendor_gstin=normalize_gstin(values["vendor_gstin"])[0], buyer_gstin=normalize_gstin(values["buyer_gstin"])[0],
-        invoice_number=values["invoice_number"].strip() or None, invoice_date=parse_date(values["invoice_date"]),
-        taxable_value=parse_amount(values["taxable_value"]), cgst=parse_amount(values["cgst"]),
-        sgst=parse_amount(values["sgst"]), igst=parse_amount(values["igst"]), grand_total=parse_amount(values["grand_total"]),
-        line_items=[LineItem(description=r.get("description") or None, hsn_sac=r.get("hsn_sac") or None,
-                             quantity=parse_amount(r.get("quantity")), unit_price=parse_amount(r.get("unit_price")),
-                             amount=parse_amount(r.get("amount")))
-                    for r in rows if any(r.values())],
-        confidence=conf,
-    )
-    if approve and new.grand_total is None:
-        st.error("Not approved. Enter the grand total first: it is the amount to pay.", icon=":material/error:")
-        return
-    if reject:
-        get_pipeline().save_corrections(inv_id, new, "rejected")
-        st.toast(f"Invoice #{inv_id} rejected", icon=":material/close:")
-        st.rerun()
-    # Save first: every check runs again on the corrected values. Approve only if no problem is left,
-    # or if the reviewer has ticked "Approve anyway".
-    result = get_pipeline().save_corrections(inv_id, new)
-    if approve:
-        errors = [i for i in result["issues"] if i["severity"] == "error"]
-        if errors and not override:
-            st.session_state[f"review_note_{inv_id}"] = (
-                f"Saved but not approved: {len(errors)} problem(s) remain (listed above). Fix them, or tick "
-                "\"Approve anyway\" if you have checked that they are not real.")
-            st.rerun()
-        store().set_status(inv_id, "approved")
-        st.toast(f"Invoice #{inv_id} approved", icon=":material/check:")
-    else:
-        st.toast(f"Invoice #{inv_id} saved", icon=":material/save:")
-    st.rerun()
-
-
 def _due_and_payment_fields(prefix: str, default_due: date | None, show_due: bool):
     due = st.date_input("Due date", value=default_due, key=f"{prefix}_due", format="DD/MM/YYYY") if show_due else None
     paid_on = st.date_input("Paid on", value="today", key=f"{prefix}_on", format="DD/MM/YYYY", max_value=date.today())
@@ -330,7 +237,7 @@ def pay_dialog(invoice_id: int) -> None:
     row = store().get(invoice_id)
     inv = row["invoice"]
     st.markdown(f"**{inv.vendor_name or 'Unknown supplier'}** · invoice {inv.invoice_number or '-'}")
-    st.metric("Amount", inr(inv.grand_total))
+    st.metric("Amount", inr(inv.grand_total), border=True)
     due0 = date.fromisoformat(row["due_date"]) if row["due_date"] else None
     due, paid_on, mode, ref = _due_and_payment_fields(f"pay_{invoice_id}", due0, show_due=True)
     with st.container(horizontal=True):
@@ -347,8 +254,8 @@ def pay_dialog(invoice_id: int) -> None:
 
 @st.dialog("Pay supplier", icon=":material/payments:", width="medium")
 def pay_all_dialog(supplier: str, invoice_ids: list[int], total) -> None:
-    st.markdown(f"Record **one payment** for all **{len(invoice_ids)}** unpaid invoice(s) of **{supplier}**.")
-    st.metric("Total to pay", inr(total))
+    st.markdown(f"**{supplier}** · one payment for {len(invoice_ids)} unpaid invoice(s)")
+    st.metric("Total to pay", inr(total), border=True)
     _, paid_on, mode, ref = _due_and_payment_fields(f"payall_{supplier}", None, show_due=False)
     if st.button(f"Mark {len(invoice_ids)} invoice(s) as paid", type="primary", icon=":material/check:"):
         for i in invoice_ids:
@@ -379,8 +286,8 @@ def invoice_label(row: dict) -> str:
 
 
 def empty_state(message: str, *, link: str | None = None, link_label: str = "", icon: str = ":material/inbox:") -> None:
-    with st.container(border=True, horizontal_alignment="center"):
-        st.markdown(f"### {icon}")
-        st.markdown(message)
+    with st.container(key="igcard-empty", horizontal_alignment="center"):
+        st.markdown(f"## {icon}", text_alignment="center")
+        st.markdown(message, text_alignment="center")
         if link:
             st.page_link(link, label=link_label, icon=":material/arrow_forward:")

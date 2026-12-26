@@ -61,6 +61,15 @@ def test_upload_review_approve_export(client, invoice_png):
     assert client.get("/invoices", params={"status": "approved"}).json()[0]["invoice_id"] == inv_id
 
 
+def test_activity_log_of_an_invoice(client, invoice_png):
+    with open(invoice_png[0], "rb") as f:
+        inv_id = client.post("/extract", files={"file": ("invoice.png", f, "image/png")}).json()["invoice_id"]
+    client.post(f"/invoices/{inv_id}/reject")
+    log = client.get(f"/invoices/{inv_id}/events")
+    assert log.status_code == 200 and [e["kind"] for e in log.json()] == ["checked", "rejected"]
+    assert client.get("/invoices/999/events").status_code == 404
+
+
 def test_rejects_unsupported_file(client):
     r = client.post("/extract", files={"file": ("notes.txt", b"hello", "text/plain")})
     assert r.status_code == 415

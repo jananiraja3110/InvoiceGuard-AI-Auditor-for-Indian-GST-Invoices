@@ -10,6 +10,10 @@ from invoiceguard.validation.gstin import gstin_checksum
 @pytest.mark.parametrize("text,expected", [
     ("1,23,456.78", D("123456.78")), ("Rs.1,234.50", D("1234.50")), ("12345.6", D("12345.60")),
     ("₹ 99.00", D("99.00")), ("1.234.56", D("1234.56")), ("abc", None), ("", None), (None, None),
+    # usual on Indian invoices: units after a quantity, "/-" after an amount
+    ("10 Nos", D("10")), ("5 PCS", D("5")), ("2KGS", D("2")), ("12 Box.", D("12")), ("500/-", D("500")), ("Rs.5,000/-", D("5000")),
+    ("1O0.5O", D("100.50")), ("S0.00", D("50")), ("5OO", D("500")),  # but letters that OCR confuses with digits stay digits
+    ("1 234.50", D("1234.50")), ("124.17 1,241.70", None), ("-50.00", D("-50")),  # two numbers are never joined into one
 ])
 def test_parse_amount(text, expected):
     assert parse_amount(text) == expected
